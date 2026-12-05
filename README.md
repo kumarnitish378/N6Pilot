@@ -1,4 +1,5 @@
 # N6Pilot
+n[![build](https://github.com/kumarnitish378/N6Pilot/actions/workflows/build.yml/badge.svg)](https://github.com/kumarnitish378/N6Pilot/actions/workflows/build.yml)
 
 Open-source firmware framework for **STM32N6** vision applications (Cortex-M55 +
 Neural-ART NPU). Write an application once, run it on your PC (SITL), then build
