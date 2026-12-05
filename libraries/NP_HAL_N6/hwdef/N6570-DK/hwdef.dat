@@ -1,0 +1,16 @@
+# STM32N6570-DK Discovery kit
+# ArduPilot-style hardware definition (subset), parsed by Tools/n6waf/boards.py
+
+MCU STM32N657xx
+LDSCRIPT n6_fsbl_ram.ld
+
+# where the uploader places the image (boot ROM serial boot / FSBL area)
+LOAD_ADDRESS 0x34180400
+
+define HAL_BOARD_NAME "N6570-DK"
+
+# Default features until the peripheral drivers exist (see NP_HAL_N6.h):
+# built-in test pattern camera, stub NPU, no display, MAVLink off (needs UART).
+define NP_CAMERA_TESTPATTERN_ENABLED 1
+define NP_NPU_STUB_ENABLED 1
+define HAL_GCS_ENABLED 0

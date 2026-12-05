@@ -1,0 +1,56 @@
+# Fine-tune the ST YOLOX-nano person detector on your own images with
+# ST Model Zoo services (object_detection/stm32ai_main.py).
+#
+#   python Tools/model/n6_model.py train --services ../stm32ai-modelzoo-services \
+#          --config Tools/model/configs/person_yolox_finetune.yaml
+#
+# UNVERIFIED TEMPLATE: key names follow the ST Model Zoo user guide for
+# object detection; check them against the version of the services you cloned
+# (object_detection/src/config_file_examples/).
+
+general:
+  project_name: n6pilot_person
+  model_type: st_yoloxn
+  logs_dir: logs
+  saved_models_dir: saved_models
+
+operation_mode: chain_tqe          # train -> quantize -> evaluate
+
+dataset:
+  name: person
+  class_names: [person]
+  training_path: ./datasets/person/train          # images + YOLO Darknet .txt labels
+  validation_path: ./datasets/person/val
+  test_path: ./datasets/person/test
+  quantization_path: ./datasets/person/train
+  quantization_split: 0.1
+
+preprocessing:
+  rescaling: {scale: 1/255, offset: 0}
+  resizing:
+    aspect_ratio: fit              # N6Pilot camera/DMA2D path stretches the frame
+    interpolation: nearest
+  color_mode: rgb
+
+training:
+  model:
+    input_shape: (256, 256, 3)
+    depth_mul: 0.33
+    width_mul: 0.25
+  batch_size: 32
+  epochs: 200
+  optimizer:
+    Adam: {learning_rate: 0.001}
+
+postprocessing:
+  confidence_thresh: 0.5
+  NMS_thresh: 0.5
+  IoU_eval_thresh: 0.5
+  max_detection_boxes: 32          # NP_OBJECTDETECT_MAX_DETECTIONS
+
+quantization:
+  quantizer: TFlite_converter
+  quantization_type: PTQ
+  quantization_input_type: uint8   # camera pixels go straight in
+  quantization_output_type: float
+  export_dir: quantized_models

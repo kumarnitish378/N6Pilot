@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+# encoding: utf-8
+
+
+def build(bld):
+    bld.np_stlib(
+        name='persondetect_libs',
+        np_libraries=bld.np_common_libraries() + [
+            'NP_FrameLink',
+            'NP_Camera',
+            'NP_NPU',
+            'NP_ObjectDetect',
+            'NP_Display',
+        ],
+    )
+    bld.np_program(
+        program_name='persondetect',
+        use='persondetect_libs',
+        program_groups=['bin', 'persondetect'],
+    )

@@ -1,0 +1,112 @@
+/*
+  N6Pilot linker script: STM32N6 image that runs from internal SRAM.
+
+  The image is loaded by the boot ROM (serial boot over UART/USB, or flash
+  boot of an FSBL image) or by a debugger (dev boot) into AXISRAM2 and runs
+  there. The ROM expects the code after a 1 KB header at 0x34180000, hence
+  0x34180400. Large buffers live in NPU SRAM and external PSRAM (NOLOAD).
+
+  TODO(board): verify against the STM32N6 reference manual / boot ROM docs
+  when bring-up starts; AXISRAM3..6 and PSRAM must be powered/mapped by
+  HALN6::system_init() before use.
+*/
+
+MEMORY
+{
+    CODE   (rx)  : ORIGIN = 0x34180400, LENGTH = 255K     /* AXISRAM2, FSBL area   */
+    RAM    (rwx) : ORIGIN = 0x341C0000, LENGTH = 256K     /* AXISRAM2              */
+    NPURAM (rw)  : ORIGIN = 0x34200000, LENGTH = 1792K    /* AXISRAM3..6 (NPU)     */
+    EXTRAM (rw)  : ORIGIN = 0x90000000, LENGTH = 32M      /* XSPI1 PSRAM           */
+}
+
+ENTRY(Reset_Handler)
+
+__stack_size__ = 16K;
+
+SECTIONS
+{
+    .isr_vector :
+    {
+        . = ALIGN(1024);
+        __vectors_start__ = .;
+        KEEP(*(.isr_vector))
+    } > CODE
+
+    .text :
+    {
+        *(.text .text.*)
+        *(.rodata .rodata.*)
+        KEEP(*(.init))
+        KEEP(*(.fini))
+        . = ALIGN(4);
+    } > CODE
+
+    .ARM.exidx :
+    {
+        *(.ARM.exidx* .gnu.linkonce.armexidx.*)
+    } > CODE
+
+    .init_array :
+    {
+        . = ALIGN(4);
+        __preinit_array_start = .;
+        KEEP(*(.preinit_array))
+        __preinit_array_end = .;
+        __init_array_start = .;
+        KEEP(*(SORT(.init_array.*)))
+        KEEP(*(.init_array))
+        __init_array_end = .;
+    } > CODE
+
+    .data :
+    {
+        . = ALIGN(4);
+        __data_start__ = .;
+        *(.data .data.*)
+        . = ALIGN(4);
+        __data_end__ = .;
+    } > RAM AT > CODE
+    __data_load__ = LOADADDR(.data);
+
+    .bss (NOLOAD) :
+    {
+        . = ALIGN(4);
+        __bss_start__ = .;
+        *(.bss .bss.*)
+        *(COMMON)
+        . = ALIGN(4);
+        __bss_end__ = .;
+    } > RAM
+
+    /* small heap for newlib internals only; N6Pilot code does not allocate */
+    .heap (NOLOAD) :
+    {
+        . = ALIGN(8);
+        end = .;
+        __heap_start__ = .;
+        . = ORIGIN(RAM) + LENGTH(RAM) - __stack_size__;
+        __heap_end__ = .;
+    } > RAM
+
+    .stack (NOLOAD) :
+    {
+        . = ALIGN(8);
+        __stack_bottom__ = .;
+        . += __stack_size__;
+        __stack_top__ = .;
+    } > RAM
+
+    .npu_ram (NOLOAD) :
+    {
+        . = ALIGN(32);
+        *(.npu_ram .npu_ram.*)
+    } > NPURAM
+
+    .ext_ram (NOLOAD) :
+    {
+        . = ALIGN(32);
+        *(.ext_ram .ext_ram.*)
+    } > EXTRAM
+
+    ASSERT(__heap_end__ - __heap_start__ >= 4K, "not enough RAM left for heap + stack")
+}

@@ -1,0 +1,3 @@
+# code generators run by ./waf configure
+empy==3.3.4     # dronecan_dsdlc (newer empy versions are incompatible)
+pexpect         # dronecan_dsdlc

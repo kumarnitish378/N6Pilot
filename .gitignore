@@ -1,11 +1,9 @@
 build/
+out/
 .venv/
 __pycache__/
 *.pyc
-out/
-board/**/Debug/
-board/**/Release/
-model/**/*.tflite
-model/**/*.onnx
+models/**/*.tflite
+models/**/*.onnx
 test_images/
-build_*/
+.lock-waf*

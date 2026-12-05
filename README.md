@@ -1,275 +1,174 @@
-# STM32N6 Vision App — PC-first development
+# N6Pilot
 
-An edge-AI **person detection** application for the **STM32N6570-DK** (Cortex-M55 +
-Neural-ART NPU), structured so it can be developed and tested **on a PC before the board
-is available**.
+Open-source firmware framework for **STM32N6** vision applications (Cortex-M55 +
+Neural-ART NPU), with the project layout, naming and build system of
+[ArduPilot](https://ardupilot.org). Write an application once, run it on your PC
+(SITL), then build it for the board.
 
-Every hardware-dependent part — camera, display, NPU — sits behind a compile-time macro.
-On the PC, the camera is replaced by frames streamed over **UDP**, the LCD by a **UDP
-viewer window**, and the NPU by the **real model running in a small Python server**. The
-application logic in between (pre-processing, YOLOX decoding + NMS, drawing, result
-reporting) is the same C code that will run on the board.
+- **C++17, no vendor HAL**: hardware is reached through `NP_HAL` and CMSIS headers only
+- **waf build**, ArduPilot style: `./waf configure --board ...`, `./waf persondetect`, `--enable-*/--disable-*`
+- **Ubuntu and Windows**, with the same commands on both
+- **Accelerator first**: zero-copy camera → NPU input in NPU SRAM, asynchronous inference,
+  2D-accelerator (DMA2D) blits overlapping the NPU, int8-domain thresholding in the decoders
+- **MAVLink** (ArduPilot dialect) and **DroneCAN**, so a board can sit next to an ArduPilot
+  flight controller as a smart camera
+- **GPLv3**
+
+> Status: the SITL build runs the full pipeline with a real ST Model Zoo person
+> detector. The STM32N6570-DK build compiles and links; its peripheral drivers
+> (clocks, XSPI, camera, LCD, NPU, Ethernet, CAN) are not written yet because
+> they need the board for bring-up. See [Status](#status).
+
+## Layout
 
 ```
- PC                                   App (PC build today, STM32N6 later)
-┌──────────────────┐  frames (UDP)   ┌──────────────────────────────────────────────┐
-│ udp_sender.py    │ ──────────────▶ │ frame_source → preprocess → nn_run ─────┐    │
-│ (images / video /│                 │ postprocess ◀───────────────────────────┤    │
-│  webcam/synthetic│ ◀────────────── │ → draw → display_present                │    │
-└──────────────────┘  results (UDP)  └──────────────┼──────────────────────────┼────┘
-┌──────────────────┐       framebuffer (UDP)        │     input tensor ▲  ▼ raw outputs
-│ display_viewer.py│ ◀──────────────────────────────┘     ┌────────────┴──────────┐
-└──────────────────┘                                      │ nn_server.py (.tflite)│
-                                                          │ = NPU stand-in        │
-                                                          └───────────────────────┘
+N6Pilot/
+├── PersonDetect/            application (like ArduCopter/): PersonDetect.cpp, config.h, wscript
+├── libraries/
+│   ├── NP_HAL/              hardware abstraction: Console, Scheduler, Util, Network, CANIface, GFX2D
+│   ├── NP_HAL_SITL/         HAL for the PC (Windows / Linux)
+│   ├── NP_HAL_N6/           HAL for STM32N6: startup, linker scripts, hwdef/<board>/hwdef.dat
+│   ├── NP_Camera/           frontend + backends: UDP, TestPattern, DCMIPP
+│   ├── NP_NPU/              frontend + backends: SITL (nn_server.py), Stub, NeuralART
+│   ├── NP_ObjectDetect/     model table, YOLOX / stub decoders, NMS
+│   ├── NP_Display/          RGB565 framebuffer + backends: UDP, LTDC
+│   ├── NP_FrameLink/        images / tensors over UDP
+│   ├── NP_Common/ NP_Math/  shared macros and math
+│   ├── GCS_MAVLink/         MAVLink v2 (headers generated from modules/mavlink)
+│   └── NP_DroneCAN/         DroneCAN node (libcanard + generated serializers)
+├── Tools/
+│   ├── n6waf/               waf extensions: boards, build options, code generators
+│   ├── environment_install/ install-prereqs-ubuntu.sh, install-prereqs-windows.ps1
+│   ├── vision/              PC side of SITL: udp_sender, display_viewer, nn_server, check_model
+│   ├── model/               model workflow: train → test → convert → deploy
+│   └── scripts/             get_assets.py, uploader_n6.py
+├── modules/                 git submodules: waf, CMSIS_6, cmsis-device-n6, mavlink, pymavlink, DroneCAN/*
+├── waf, waf.bat, wscript
+└── COPYING.txt              GPLv3
 ```
 
----
+### Conventions
 
-## Model
+The conventions follow ArduPilot. The prefix is `NP_` (N6Pilot) instead of `AP_`.
 
-**`st_yoloxn_d033_w025_256`** from the ST Model Zoo — single-class person detector
-(COCO-person), int8, 256×256×3 input.
+- Each library has a frontend class (`NP_Camera`), a backend base (`NP_Camera_Backend`) and
+  backends (`NP_Camera_UDP`). Features are switched on in `*_config.h` with
+  `NP_<LIB>_<FEATURE>_ENABLED`.
+- Code reaches hardware only through `extern const NP_HAL::HAL& hal;`, as in `hal.console->printf()`,
+  `hal.gfx->blit_scaled()` and `hal.util->cache_clean()`.
+- Members are written `_like_this`, methods `like_this()`, and classes use `CLASS_NO_COPY`.
+- There are no exceptions and no RTTI. Nothing uses the heap after init: backends are placed in static storage.
+- Large buffers go into memory regions by attribute: `HAL_NPU_RAM_SECTION` (NPU SRAM) and
+  `HAL_EXT_RAM_SECTION` (PSRAM). Buffers are aligned to `HAL_CACHE_LINE_SIZE`.
 
-| | |
+## Getting started
+
+```bash
+git clone --recurse-submodules https://github.com/<you>/N6Pilot.git
+cd N6Pilot
+```
+
+Install the toolchains once. This installs host GCC 11+ and Arm GNU Toolchain 15.2 (`arm-none-eabi`), plus Python packages:
+
+| Ubuntu | Windows (PowerShell) |
 |---|---|
-| ST reference on STM32N6570-DK | **9.42 ms / inference (106 fps)**, 624 KB activations, 885 KB weights |
-| Accuracy (COCO-person) | mAP 44 (ST Model Zoo, W4A8 variant 44.4) |
-| Input | 256×256 RGB uint8, stretched ("fit") as in training; 1/255 scaling is inside the model |
-| Output | 3 float32 heads `[H,W,6]` for strides 8/16/32 (32×32, 16×16, 8×8): `tx, ty, tw, th, obj, cls` |
-| Decode | `cx=(col+σ(tx))/W`, `cy=(row+σ(ty))/H`, `w=0.5·e^tw`, `h=0.5·e^th`, `score=σ(obj)`; NMS IoU 0.5; conf ≥ 0.5 |
+| `Tools/environment_install/install-prereqs-ubuntu.sh` | `Tools\environment_install\install-prereqs-windows.ps1` |
 
-The decode follows ST's training/evaluation code (`stm32ai-modelzoo-services`,
-`object_detection/tf/src/postprocessing/postprocess.py`, default st_yoloxn anchor
-`[0.5, 0.5]` on every level). ST's MPU demo script uses different per-level anchors; the
-model's outputs (same `tw` range on all three levels) confirm the training-code version.
+No IDE is needed. On Windows, write `python waf` (or `waf.bat`) where these docs write `./waf`.
 
-The model and test images are **not in git** — download them with
-`python tools/get_assets.py`. The GitHub `stm32ai-modelzoo` repo was deprecated on
-2026-11-30 in favour of [ST Edge AI Model Explorer](https://edgeai.st.com/model-explorer/models);
-the script fetches the file from the repo's last full commit.
+### Build
 
-**Verified:** the C post-processing ([src/app/postprocess.c](src/app/postprocess.c)) gives
-box-for-box identical results to the independent Python reference
-([tools/yolox_ref.py](tools/yolox_ref.py)) on all 5 test images (11, 9, 2, 16 and 1
-detections), including tie-breaking between equal scores.
+```bash
+./waf list_boards                     # sitl N6570-DK
+./waf configure --board sitl
+./waf persondetect                    # -> build/sitl/bin/persondetect
 
----
-
-## Project structure
-
-```
-Stm32n6_projects/
-├── README.md
-├── CMakeLists.txt                  # PC (host) build
-├── build_host.bat                  # one-step PC build with Visual Studio
-├── config/
-│   ├── app_config.h                # ALL macro switches, sizes, ports
-│   └── model_config.h              # per-model input size, output layout, thresholds
-├── src/
-│   ├── app/
-│   │   ├── main.c                  # app_run(): the main loop (PC + board)
-│   │   ├── pipeline.c/.h           # preprocess, draw, encode results
-│   │   ├── postprocess.c           # ✅ YOLOX decode + NMS (and stub decoder)
-│   │   └── gfx.c/.h                # RGB565 drawing (DMA2D candidate on board)
-│   ├── common/
-│   │   ├── udp_proto.h             # UDP wire format (shared with tools/*.py)
-│   │   └── udp_chunk.c/.h          # send in chunks / reassemble
-│   ├── frame_source/
-│   │   ├── frame_source.h          # common input interface
-│   │   ├── frame_source_udp.c      # ✅ UDP frames
-│   │   └── frame_source_camera.c   # ⏳ TODO(board): MIPI CSI-2 + ISP + DCMIPP
-│   ├── display/
-│   │   ├── display_sink.h          # common output interface
-│   │   ├── display_udp.c           # ✅ framebuffer → display_viewer.py
-│   │   ├── display_none.c          # ✅ no image output
-│   │   └── display_lcd.c           # ⏳ TODO(board): LTDC 800x480 LCD
-│   ├── nn/
-│   │   ├── nn_backend.h            # common inference interface
-│   │   ├── nn_host_ref.c           # ✅ real model via tools/nn_server.py
-│   │   ├── nn_stub.c               # ✅ fake detector (no model needed)
-│   │   └── nn_npu.c                # ⏳ TODO(board): Neural-ART NPU (ST Edge AI)
-│   └── platform/
-│       ├── platform.h, net_udp.h   # time + UDP socket abstraction
-│       └── host/                   # ✅ Windows/Linux implementations
-├── tools/
-│   ├── get_assets.py               # downloads model + test images
-│   ├── nn_server.py                # runs the .tflite for NN_BACKEND_HOST_REF
-│   ├── check_model.py              # pure-Python reference detection on images
-│   ├── yolox_ref.py                # model runner + reference YOLOX decoder
-│   ├── udp_sender.py               # sends frames, prints/visualises results
-│   ├── display_viewer.py           # shows the app's display output
-│   ├── n6proto.py                  # UDP protocol helpers for the tools
-│   └── requirements.txt
-├── model/                          # models (downloaded, git-ignored)
-├── test_images/                    # test images (downloaded, git-ignored)
-└── board/                          # STM32CubeIDE project goes here (later)
+./waf configure --board N6570-DK
+./waf persondetect                    # -> build/N6570-DK/bin/persondetect.elf / .bin
+./waf persondetect --upload --upload-port COM5     # ROM bootloader over UART
 ```
 
-✅ works now  ⏳ placeholder — selecting it gives a clear `#error` until implemented.
+Configure options:
 
----
+| Option | Effect |
+|---|---|
+| `--debug` | `-O0 -g` |
+| `--define NAME=VALUE` | extra define, e.g. `--define NP_NPU_SITL_PORT=5102` |
+| `--enable-X` / `--disable-X` | features: `camera-udp`, `camera-testpattern`, `camera-dcmipp`, `display-udp`, `display-ltdc`, `npu-sitl`, `npu-stub`, `npu-neuralart`, `mavlink`, `dronecan` (`./waf --help`) |
 
-## Macro switches
+Board defaults live in `libraries/NP_HAL_N6/hwdef/<board>/hwdef.dat`. To add a board, add a folder there.
 
-Defined in [config/app_config.h](config/app_config.h); override from the build system.
+### Run in SITL
 
-| Macro | Values | PC build | Board build |
-|---|---|---|---|
-| `FRAME_SOURCE` | `FRAME_SRC_UDP`, `FRAME_SRC_CAMERA` | UDP | UDP or CAMERA |
-| `DISPLAY_SINK` | `DISPLAY_UDP`, `DISPLAY_NONE`, `DISPLAY_LCD` | UDP / NONE | any |
-| `NN_BACKEND` | `NN_BACKEND_HOST_REF`, `NN_BACKEND_STUB`, `NN_BACKEND_NPU` | HOST_REF (default) / STUB | NPU / STUB |
-| `NN_MODEL` | `MODEL_ST_YOLOXN_256`, `MODEL_STUB_BRIGHTEST` | follows `NN_BACKEND` | follows `NN_BACKEND` |
-| `APP_MAX_FRAMES` | `0` = forever, or N | | |
-| `UDP_DISPLAY_HOST` | IP of the PC running the viewer | `"127.0.0.1"` | your PC's IP |
-| `UDP_FRAME_PORT`, `UDP_DISPLAY_PORT`, `NN_SERVER_PORT` | 5000, 5001, 5002 | | |
+First get the model and the test images:
 
-Invalid combinations for the PC build (camera, LCD, NPU) stop the build with an `#error`.
-Model-specific values (input size, output size, thresholds, YOLOX strides/anchor) are in
-[config/model_config.h](config/model_config.h).
+```bash
+python Tools/scripts/get_assets.py
+```
 
----
+Then run each of these in its own terminal:
 
-## What can be tested where
+```bash
+python Tools/vision/nn_server.py          # "NPU": runs the .tflite model
+python Tools/vision/display_viewer.py     # "LCD": shows the annotated framebuffer
+build/sitl/bin/persondetect               # the firmware
+python Tools/vision/udp_sender.py --source test_images --size 256x256 --fps 5   # "camera"
+```
 
-| Part | On the PC (now) | Needs the real board |
+`nn_server.py` returns the raw output tensors. Decoding and NMS run in the firmware's
+C++ (`NP_ObjectDetect`), so the PC tests the same code that runs on the board. To run without
+a model, use `persondetect --camera=testpattern --npu=stub`. Use `persondetect --help` to list all options.
+
+## The pipeline, and how it uses the hardware
+
+```
+camera ──(DCMIPP pipe 2: scale + RGB888)──► NPU input (NPU SRAM, cache-aligned)
+   │                                             │ npu.start()  (async)
+   └─(pipe 1)─► frame ─(DMA2D blit)─► LCD framebuffer (PSRAM)      ← overlaps inference
+                                                 │ npu.wait()
+                      NP_ObjectDetect: int8 threshold → decode → NMS
+                                                 │
+                     boxes on LCD · MAVLink · DroneCAN · UDP reply
+```
+
+## Models: train → test → deploy
+
+```bash
+python Tools/model/n6_model.py fetch                    # ST Model Zoo person detector
+python Tools/model/n6_model.py test test_images         # Python reference, annotated images
+python Tools/model/n6_model.py train --services ../stm32ai-modelzoo-services \
+       --config Tools/model/configs/person_yolox_finetune.yaml
+python Tools/model/n6_model.py convert models/my_model.tflite   # ST Edge AI Core -> NPU code
+```
+
+- Training uses [ST Model Zoo services](https://github.com/STMicroelectronics/stm32ai-modelzoo-services).
+- Conversion needs the `stedgeai` command line tool (ST Edge AI Core).
+- A model with a new output layout also needs a decoder in `NP_ObjectDetect`.
+
+## ArduPilot integration
+
+- **MAVLink**: the board sends a HEARTBEAT as an onboard controller (compid 191, sysid 1 by default),
+  `CAMERA_TRACKING_IMAGE_STATUS` with the best detection, and `NAMED_VALUE_INT DET_CNT`.
+  In SITL it sends to `--mavlink-to=ip:port` (default 127.0.0.1:14550). The headers are generated
+  at configure time from `modules/mavlink` (ardupilotmega dialect) with `modules/pymavlink`.
+- **DroneCAN** (`--enable-dronecan`): the board broadcasts NodeStatus, answers GetNodeInfo
+  as `org.n6pilot.persondetect`, and sends `debug.KeyValue` messages. It needs a CAN driver
+  (STM32N6 FDCAN, TODO).
+
+## Status
+
+| Area | SITL | STM32N6570-DK |
 |---|---|---|
-| **Camera** | UDP frames in the same format the camera pipeline will deliver | Sensor driver, MIPI CSI-2, ISP tuning |
-| **Display** | Drawing into the RGB565 framebuffer, shown by `display_viewer.py` | LTDC timing, DMA2D, touch, tearing |
-| **NPU** | Real model outputs via `nn_server.py` → real C post-processing. NPU timing from ST's published numbers / Developer Cloud | Actual timing inside the full app |
-| **Boot flow** | Build, sign FSBL (offline), flash layout, programming scripts | First real boot, external memory setup |
+| Build system, startup, caches, timing | done | done (compiles; boot untested) |
+| Camera | UDP, test pattern | test pattern; DCMIPP TODO |
+| NPU | real model via nn_server.py | stub; Neural-ART TODO |
+| Display | UDP viewer | LTDC TODO; DMA2D TODO (software blit now) |
+| MAVLink | UDP | UART TODO |
+| DroneCAN | compiles | FDCAN TODO |
+| Upload | – | ROM bootloader over UART (`uploader_n6.py`, unverified) |
 
----
+## License
 
-## Build and run on the PC
-
-### 1. Install tools (one time)
-
-- **Visual Studio 2026** (Community or Build Tools) with the *Desktop development with C++*
-  workload. It includes the MSVC compiler, CMake and Ninja — nothing else to install.
-  (Any other C compiler + CMake ≥ 3.20 also works, e.g. MinGW-w64.)
-- **Python** 3.10+ with `numpy`, `opencv-python` and `ai-edge-litert` (TFLite runtime):
-  ```powershell
-  python -m venv .venv
-  .\.venv\Scripts\Activate.ps1
-  pip install -r tools/requirements.txt
-  python tools/get_assets.py          # model + test images
-  ```
-
-### 2. Build
-
-```powershell
-.\build_host.bat                                   # real model (NN_BACKEND=HOST_REF)
-.\build_host.bat -DNN_BACKEND=STUB                 # stub detector, no model needed
-.\build_host.bat -DDISPLAY_SINK=NONE -DAPP_MAX_FRAMES=300
-```
-
-Switches are stored in the CMake cache (`build\`), so pass them again to change back.
-From a *Developer PowerShell for VS* you can also run CMake directly:
-```powershell
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-```
-
-### 3. Run (four terminals)
-
-```powershell
-python tools/nn_server.py                  # 1. the "NPU"  (skip with NN_BACKEND=STUB)
-.\build\n6_app_host.exe                    # 2. the app
-python tools/display_viewer.py             # 3. the "LCD"
-python tools/udp_sender.py --source test_images --fps 2     # 4. the "camera"
-```
-
-Other sources:
-```powershell
-python tools/udp_sender.py --source 0                 # webcam
-python tools/udp_sender.py --source video.mp4 --size 640x480
-python tools/udp_sender.py --source synthetic         # moving square (for the stub)
-```
-`--show` on the sender draws the returned boxes on the frames it sent.
-No GUI? `python tools/display_viewer.py --save out` writes PNGs instead of a window.
-
-### 4. Check against the Python reference
-
-```powershell
-python tools/check_model.py test_images               # annotated copies in out\check
-python tools/udp_sender.py --source test_images --size 256x256 --fps 2 --frames 5
-```
-At 256×256 the app's pre-processing is a 1:1 copy, so the boxes printed by both should
-be identical.
-
-### Measured on the PC
-
-Real model, 640×480 and 320×240 input, 60 frames each at 5 fps: 0 lost, 0 dropped.
-```
-nn_server.py:  inferences=200 avg=3.16 ms (PC CPU)
-app:           pre=0.06 nn=3.7 post=0.01 display=2.3 ms      (nn = UDP round trip to the server)
-sender:        round-trip latency avg 8–12 ms
-```
-PC timings say nothing about the N6; use ST's 9.42 ms NPU figure for planning.
-
----
-
-## UDP protocol
-
-Defined in [src/common/udp_proto.h](src/common/udp_proto.h); little-endian.
-
-**Frame chunk** — PC → app (5000), app → viewer (5001), app ↔ nn_server (5002):
-
-| Offset | Size | Field |
-|---|---|---|
-| 0 | 4 | magic `"N6FR"` |
-| 4 | 4 | frame_id |
-| 8 | 2 | chunk_idx |
-| 10 | 2 | chunk_count |
-| 12 | 2 | width (element count for F32) |
-| 14 | 2 | height (1 for F32) |
-| 16 | 1 | fmt (1 = RGB888, 2 = RGB565, 3 = GRAY8, 4 = float32 tensor) |
-| 17 | 1 | reserved |
-| 18 | 2 | payload_len |
-| 20 | 4 | total_len |
-| 24 | … | payload (chunk `i` starts at byte `i × 1400` of the frame) |
-
-A frame with any missing chunk is **dropped**, never waited for. Ids within 16 of the last
-completed frame are treated as late duplicates.
-
-**Result packet** — app → sender of the frame: header `"N6RS"`, frame_id, count, then
-per detection six `u16`: class, score×1000, x, y, w, h (pixels of the sent frame).
-
-**NN server** — app sends the NN input tensor (RGB888, 256×256); the server replies with
-the same frame_id, fmt 4, the three output heads concatenated largest grid first
-(8064 floats).
-
----
-
-## Roadmap
-
-**Now — PC only**
-- [x] Macro-switched structure, UDP frame source, UDP display, stub NN
-- [x] Person detection model from the ST Model Zoo (st_yoloxn 256)
-- [x] `nn_host_ref.c` + `nn_server.py`; YOLOX decode + NMS in C, verified against Python
-- [ ] Text labels / FPS overlay in `gfx.c`
-- [ ] Generate the NPU code with ST Edge AI Core (`stedgeai generate --target stm32n6 --st-neural-art`)
-      and check memory placement
-- [ ] Cross-compile `src/` for Cortex-M55 (Arm GCC / STM32CubeCLT) to catch target issues early
-
-**When the board arrives** — bring up one real part at a time:
-1. CubeIDE project in `board/` reusing `src/` and `config/`; implement `net_udp.h` on the
-   CubeN6 network stack and `platform.h` with HAL ticks
-2. `NN_BACKEND_NPU` + `FRAME_SRC_UDP` + `DISPLAY_UDP` → proves NPU + Ethernet
-   (`nn_npu.c` must deliver the outputs in the same order: 32×32, 16×16, 8×8)
-3. `FRAME_SRC_CAMERA` → proves the camera pipeline
-4. `DISPLAY_LCD` → proves the display
-5. Flash boot: signed FSBL + application in external Octo-SPI flash
-
----
-
-## Board reference — STM32N6570-DK
-
-- MCU: STM32N657X0H3Q — Cortex-M55 @ 800 MHz, Neural-ART NPU, ~4.2 MB SRAM, **no internal flash**
-- External memory: Octo-SPI NOR flash (code + weights), Hexadeca-SPI PSRAM (buffers)
-- 5" 800×480 touch LCD, MIPI CSI-2 camera module, Gigabit Ethernet, USB-C, microSD, audio
-- On-board STLINK-V3EC debugger; BOOT switches select dev boot (RAM) or flash boot
-- Software: STM32CubeN6, STM32CubeIDE/MX, STM32CubeProgrammer, ST Edge AI Core, ST Edge AI Model Explorer
-
-Check exact specs against ST's user manual for the board.
+N6Pilot is GPLv3 (see `COPYING.txt`). Submodules keep their own licenses. The
+ST Neural-ART runtime and code generated by ST Edge AI Core come under ST's license.
+Check that license's compatibility with GPLv3 before you distribute binaries that link them.

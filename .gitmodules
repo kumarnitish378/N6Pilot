@@ -1,0 +1,27 @@
+[submodule "modules/waf"]
+	path = modules/waf
+	url = https://gitlab.com/ita1024/waf.git
+[submodule "modules/CMSIS_6"]
+	path = modules/CMSIS_6
+	url = https://github.com/ARM-software/CMSIS_6.git
+[submodule "modules/cmsis-device-n6"]
+	path = modules/cmsis-device-n6
+	url = https://github.com/STMicroelectronics/cmsis-device-n6.git
+[submodule "modules/mavlink"]
+	path = modules/mavlink
+	url = https://github.com/mavlink/mavlink.git
+[submodule "modules/pymavlink"]
+	path = modules/pymavlink
+	url = https://github.com/ArduPilot/pymavlink.git
+[submodule "modules/DroneCAN/DSDL"]
+	path = modules/DroneCAN/DSDL
+	url = https://github.com/dronecan/DSDL.git
+[submodule "modules/DroneCAN/dronecan_dsdlc"]
+	path = modules/DroneCAN/dronecan_dsdlc
+	url = https://github.com/dronecan/dronecan_dsdlc.git
+[submodule "modules/DroneCAN/libcanard"]
+	path = modules/DroneCAN/libcanard
+	url = https://github.com/dronecan/libcanard.git
+[submodule "modules/DroneCAN/pydronecan"]
+	path = modules/DroneCAN/pydronecan
+	url = https://github.com/dronecan/pydronecan.git
