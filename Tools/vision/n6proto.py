@@ -1,4 +1,4 @@
-"""UDP wire format shared by the tools - mirrors libraries/AP_FrameLink."""
+"""UDP wire format shared by the tools - mirrors libraries/NP_FrameLink."""
 import struct
 
 FRAME_MAGIC = int.from_bytes(b"N6FR", "little")

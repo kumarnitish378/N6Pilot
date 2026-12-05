@@ -4,7 +4,7 @@
 The app sends its NN input tensor (RGB888 at the model input size) as UDP chunks;
 the server runs the model and replies with the raw float32 output heads,
 concatenated largest grid first - the same layout the NPU backend will produce.
-Post-processing is NOT done here: it stays in the C app (libraries/AP_ObjectDetect).
+Post-processing is NOT done here: it stays in the C app (libraries/NP_ObjectDetect).
 
   python Tools/vision/nn_server.py
   python Tools/vision/nn_server.py --model models/other.tflite --port 5002
