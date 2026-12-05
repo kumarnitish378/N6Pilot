@@ -94,8 +94,9 @@ jobs:
 
       - name: Toolchain versions
         run: |
-          echo "$HOME/.n6pilot/arm-gnu-toolchain-${ARM_VERSION}-mingw-w64-x86_64-arm-none-eabi/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.n6pilot/arm-gnu-toolchain-${ARM_VERSION}-mingw-w64-x86_64-arm-none-eabi/bin:$PATH"
+          ARM_BIN="$HOME/.n6pilot/arm-gnu-toolchain-${ARM_VERSION}-mingw-w64-x86_64-arm-none-eabi/bin"
+          cygpath -w "$ARM_BIN" >> "$GITHUB_PATH"     # later steps need a Windows path
+          export PATH="$ARM_BIN:$PATH"
           g++ --version | head -1
           arm-none-eabi-gcc --version | head -1
 
