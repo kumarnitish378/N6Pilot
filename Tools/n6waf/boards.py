@@ -116,7 +116,9 @@ class n6(Board):
 
     def configure_env(self, cfg, env):
         hwdef = parse_hwdef(cfg, self.name)
-        mcu_flags = ['-mcpu=cortex-m55', '-mthumb', '-mfloat-abi=hard']   # +MVE (Helium) +FPU
+        # -mcmse: the firmware runs in the secure state, so the device header
+        # uses the secure peripheral aliases (RCC_S, GPIOx_S, ...)
+        mcu_flags = ['-mcpu=cortex-m55', '-mthumb', '-mfloat-abi=hard', '-mcmse']   # +MVE (Helium) +FPU
         env.append_value('CFLAGS', mcu_flags)
         env.append_value('CXXFLAGS', mcu_flags + ['-fno-use-cxa-atexit'])
         env.append_value('DEFINES', [hwdef['MCU']] + hwdef['DEFINES'])

@@ -99,13 +99,17 @@ SECTIONS
     .npu_ram (NOLOAD) :
     {
         . = ALIGN(32);
+        __npu_ram_start__ = .;
         *(.npu_ram .npu_ram.*)
+        __npu_ram_end__ = .;
     } > NPURAM
 
     .ext_ram (NOLOAD) :
     {
         . = ALIGN(32);
+        __ext_ram_start__ = .;
         *(.ext_ram .ext_ram.*)
+        __ext_ram_end__ = .;
     } > EXTRAM
 
     ASSERT(__heap_end__ - __heap_start__ >= 4K, "not enough RAM left for heap + stack")

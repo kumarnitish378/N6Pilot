@@ -15,9 +15,9 @@ it for the board.
 - **GPLv3**
 
 > Status: the SITL build runs the full pipeline with a real ST Model Zoo person
-> detector. The STM32N6570-DK build compiles and links; its peripheral drivers
-> (clocks, XSPI, camera, LCD, NPU, Ethernet, CAN) are not written yet because
-> they need the board for bring-up. See [Status](#status).
+> detector. The STM32N6570-DK build compiles and links. Clocks, NPU RAM, PSRAM
+> and the UART console are written but not yet tested on a board; the camera,
+> LCD, NPU, Ethernet and CAN drivers are not written yet. See [Status](#status).
 
 ## Layout
 
@@ -95,6 +95,20 @@ Configure options:
 | `--enable-X` / `--disable-X` | features: `camera-udp`, `camera-testpattern`, `camera-dcmipp`, `display-udp`, `display-ltdc`, `npu-sitl`, `npu-stub`, `npu-neuralart`, `mavlink`, `dronecan` (`./waf --help`) |
 
 Board defaults live in `libraries/NP_HAL_N6/hwdef/<board>/hwdef.dat`. To add a board, add a folder there.
+Board driver settings (pins, PSRAM mode registers, clock option) have defaults in
+`libraries/NP_HAL_N6/board_config.h`; `hwdef.dat` overrides them with `define NAME VALUE`.
+
+At boot the board prints a report on the console (ST-LINK virtual COM port, 115200 8N1).
+The format looks like this (illustration, not a capture from a board):
+
+```
+N6Pilot on N6570-DK
+clocks : PLL1, CPU 600 MHz, HCLK 200 MHz
+npu ram: ok, 1792 KiB
+psram  : ok, 32 MiB, read dummy cycles 6 (6..7 work)
+```
+
+If the firmware puts buffers in a RAM that failed to come up, it stops there with a message.
 
 ### Run in SITL
 
@@ -158,6 +172,10 @@ python Tools/model/n6_model.py convert models/my_model.tflite   # ST Edge AI Cor
 | Area | SITL | STM32N6570-DK |
 |---|---|---|
 | Build system, startup, caches, timing | done | done (compiles; boot untested) |
+| Clocks (PLL1, CPU 600 MHz, 800 MHz option) | – | written, untested |
+| NPU RAM (AXISRAM3..6) power-up | – | written, untested |
+| PSRAM (XSPI1, memory-mapped, self-test) | – | written, untested |
+| Console | stdout | USART1 on the ST-LINK COM port, 115200 (written, untested) |
 | Camera | UDP, test pattern | test pattern; DCMIPP TODO |
 | NPU | real model via nn_server.py | stub; Neural-ART TODO |
 | Display | UDP viewer | LTDC TODO; DMA2D TODO (software blit now) |

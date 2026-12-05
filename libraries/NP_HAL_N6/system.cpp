@@ -3,7 +3,7 @@
 
 #if CONFIG_HAL_BOARD == HAL_BOARD_N6
 
-#include <stm32n6xx.h>
+#include "n6_regs.h"
 #include <stdarg.h>
 
 using namespace HALN6;
@@ -59,7 +59,7 @@ void Scheduler::delay(uint32_t ms)
 {
     const uint64_t end = NP_HAL::micros64() + uint64_t(ms) * 1000U;
     while (NP_HAL::micros64() < end) {
-        __WFE();    // TODO: sleep until a timer interrupt
+        // busy-wait: no interrupt is enabled yet that could end a WFE
     }
 }
 
@@ -72,6 +72,16 @@ void Scheduler::delay_microseconds(uint32_t us)
 
 extern "C" uint32_t __vectors_start__;    // linker script
 
+BootStatus HALN6::boot_status;
+
+/*
+  Runs from Reset_Handler after .data/.bss and before C++ constructors, so it
+  may only use plain data. Order matters:
+    clocks first (UART baud and XSPI clock depend on them), then the RAMs the
+    application's buffers live in, then caches last so the PSRAM test reaches
+    the device.
+  Results go to boot_status; HAL_N6::run() reports them on the console.
+ */
 void HALN6::system_init()
 {
     SCB->VTOR = uint32_t(reinterpret_cast<uintptr_t>(&__vectors_start__));
@@ -81,16 +91,19 @@ void HALN6::system_init()
     __DSB();
     __ISB();
 
-    // cycle counter for the time base
+    boot_status.clocks_ok = clocks_init();
+
+    // cycle counter for the time base, restarted at the final CPU clock
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
     DWT->CYCCNT = 0;
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 
+    boot_status.console_ok = console_uart_init();
+    boot_status.npu_ram_ok = npu_ram_init();
+    boot_status.psram_ok = psram_init();
+
     SCB_EnableICache();
     SCB_EnableDCache();
-
-    // TODO(board): clocks (PLL -> 800 MHz CPU), RAM power-up for AXISRAM3..6
-    // (NPU RAM), XSPI PSRAM memory-mapped mode for .ext_ram
 }
 
 #endif

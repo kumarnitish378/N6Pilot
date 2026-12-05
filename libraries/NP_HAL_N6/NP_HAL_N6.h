@@ -3,10 +3,11 @@
   STM32N6 HAL. Register access through CMSIS headers only (modules/CMSIS_6,
   modules/cmsis-device-n6) - no vendor HAL / Cube code.
 
-  Status: core services (startup, caches, time, console over ITM) are written;
-  peripheral drivers are TODO and need the board for bring-up:
-    clocks/PLL (800 MHz), XSPI PSRAM + NOR, USART console, Ethernet, FDCAN,
-    DCMIPP + CSI-2 camera, LTDC display, DMA2D, Neural-ART NPU memory/power.
+  Status (none of it tested on a board yet):
+    written: startup, caches, time, clocks (PLL1, 600 MHz CPU), NPU RAM
+      power-up, XSPI1 PSRAM (memory-mapped), USART1 console
+    TODO: XSPI2 NOR, Ethernet, FDCAN, DCMIPP + CSI-2 camera, LTDC display,
+      DMA2D, Neural-ART NPU
  */
 #pragma once
 
@@ -42,6 +43,15 @@ public:
 
 // called from Reset_Handler before C++ constructors
 void system_init();
+
+// what system_init() managed to bring up
+struct BootStatus {
+    bool clocks_ok;     // false: CPU still on HSI 64 MHz
+    bool console_ok;
+    bool npu_ram_ok;
+    bool psram_ok;
+};
+extern BootStatus boot_status;
 
 } // namespace HALN6
 

@@ -9,6 +9,11 @@ LOAD_ADDRESS 0x34180400
 
 define HAL_BOARD_NAME "N6570-DK"
 
+# Driver settings (pins, PSRAM, clocks) use the defaults in
+# libraries/NP_HAL_N6/board_config.h, which are for this board. Override here, e.g.
+#   define HAL_N6_CPU_OVERDRIVE 1
+#   define HAL_N6_PSRAM_MR0 0x30
+
 # Default features until the peripheral drivers exist (see NP_HAL_N6.h):
 # built-in test pattern camera, stub NPU, no display, MAVLink off (needs UART).
 define NP_CAMERA_TESTPATTERN_ENABLED 1

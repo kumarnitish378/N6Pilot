@@ -3,7 +3,7 @@
 
 #if CONFIG_HAL_BOARD == HAL_BOARD_N6
 
-#include <stm32n6xx.h>
+#include "n6_regs.h"
 #include <string.h>
 
 using namespace HALN6;
@@ -20,10 +20,38 @@ HAL_N6::HAL_N6() :
                 &n6_gfx)
 {}
 
+extern "C" uint8_t __ext_ram_start__, __ext_ram_end__;      // linker script
+extern "C" uint8_t __npu_ram_start__, __npu_ram_end__;
+
+static void boot_report()
+{
+    NP_HAL::Console &con = *NP_HAL::get_HAL().console;
+    con.printf("\nN6Pilot on %s\n", HAL_BOARD_NAME);
+    con.printf("clocks : %s, CPU %lu MHz, HCLK %lu MHz\n",
+               boot_status.clocks_ok ? "PLL1" : "FAILED, still on HSI",
+               (unsigned long)(cpu_hz() / 1000000U), (unsigned long)(hclk_hz() / 1000000U));
+    con.printf("npu ram: %s\n", boot_status.npu_ram_ok ? "ok, 1792 KiB" : "FAILED");
+    if (boot_status.psram_ok) {
+        con.printf("psram  : ok, 32 MiB, read dummy cycles %u (%u..%u work)\n",
+                   psram_read_dcyc_lo(), psram_read_dcyc_lo(), psram_read_dcyc_hi());
+    } else {
+        con.printf("psram  : FAILED: %s\n", psram_error());
+    }
+
+    // buffers placed in a RAM that did not come up would crash later
+    if (!boot_status.npu_ram_ok && &__npu_ram_end__ != &__npu_ram_start__) {
+        NP_HAL::panic("this firmware needs the NPU RAM\n");
+    }
+    if (!boot_status.psram_ok && &__ext_ram_end__ != &__ext_ram_start__) {
+        NP_HAL::panic("this firmware needs the PSRAM\n");
+    }
+}
+
 void HAL_N6::run(int argc, char * const argv[], Callbacks *callbacks) const
 {
     (void)argc;
     (void)argv;
+    boot_report();
     callbacks->setup();
     for (;;) {
         callbacks->loop();
@@ -37,10 +65,11 @@ const NP_HAL::HAL& NP_HAL::get_HAL()
     return hal_n6;
 }
 
-// ---- Console: ITM stimulus port 0 (SWO), works with any debugger ----
-// TODO: USART1 on the ST-LINK virtual COM port once clocks/GPIO are up
+// ---- Console: UART (ST-LINK virtual COM port), and ITM port 0 (SWO) when a
+// debugger has enabled it ----
 void Console::write(const uint8_t *buf, size_t len)
 {
+    console_uart_write(buf, len);
     if ((ITM->TCR & ITM_TCR_ITMENA_Msk) == 0 || (ITM->TER & 1U) == 0) {
         return;     // no debugger listening
     }
