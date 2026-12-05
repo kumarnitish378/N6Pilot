@@ -49,8 +49,9 @@ int app_run(void)
     unsigned long frames = 0;
     double t_pre = 0, t_nn = 0, t_post = 0, t_disp = 0;
     double t_window = plat_time_ms();
+    int running = 1;
 
-    for (;;) {
+    while (running) {
         frame_t f;
         int r = frame_source_get(&f, FRAME_TIMEOUT_MS);
         if (r == 1) continue;                      /* timeout: keep waiting */
@@ -86,7 +87,7 @@ int app_run(void)
             t_window = now;
         }
 #if APP_MAX_FRAMES > 0
-        if (frames >= APP_MAX_FRAMES) break;
+        if (frames >= APP_MAX_FRAMES) running = 0;
 #endif
     }
     return 0;

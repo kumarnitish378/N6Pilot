@@ -59,7 +59,8 @@ if(WIN32)
 endif()
 
 if(MSVC)
-    target_compile_options(n6_app_host PRIVATE /W4)
+    # C4206: board-only files are intentionally empty in the PC build
+    target_compile_options(n6_app_host PRIVATE /W4 /wd4206)
 else()
     target_compile_options(n6_app_host PRIVATE -Wall -Wextra -O2)
 endif()

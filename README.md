@@ -29,6 +29,7 @@ that will run on the board.
 Stm32n6_projects/
 ├── README.md
 ├── CMakeLists.txt                  # PC (host) build
+├── build_host.bat                  # one-step PC build with Visual Studio
 ├── config/
 │   └── app_config.h                # ALL macro switches, sizes, ports
 ├── src/
@@ -101,8 +102,9 @@ max frame size (640×480), display size (800×480), score threshold, UDP ports.
 
 ### 1. Install tools (one time)
 
-- **CMake** ≥ 3.20 and a C compiler — e.g. MSYS2/MinGW-w64 (`gcc`) or Visual Studio Build Tools.
-  Ninja is optional but recommended.
+- **Visual Studio 2026** (Community or Build Tools) with the *Desktop development with C++*
+  workload. It includes the MSVC compiler, CMake and Ninja — nothing else to install.
+  (Any other C compiler + CMake ≥ 3.20 also works, e.g. MinGW-w64.)
 - **Python** 3.10+ with `numpy` and `opencv-python`:
   ```powershell
   python -m venv .venv
@@ -113,13 +115,14 @@ max frame size (640×480), display size (800×480), score threshold, UDP ports.
 ### 2. Build
 
 ```powershell
-cmake -S . -B build -G Ninja           # or: -G "MinGW Makefiles"
-cmake --build build
+.\build_host.bat                                   # finds Visual Studio, configures, builds
+.\build_host.bat -DDISPLAY_SINK=NONE -DAPP_MAX_FRAMES=300   # change a switch
 ```
 
-Change a switch:
+The script sets up the MSVC environment and runs CMake + Ninja into `build\`. From a
+*Developer PowerShell for VS* you can also run CMake directly:
 ```powershell
-cmake -S . -B build -DDISPLAY_SINK=NONE -DAPP_MAX_FRAMES=300
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
@@ -147,10 +150,21 @@ python tools/udp_sender.py --source video.mp4
 python tools/udp_sender.py --source 0                 # webcam
 ```
 
-The app prints timing every 30 frames:
+The app prints timing every 30 frames. Measured on the PC with the stub model:
 ```
-frames=30 fps=10.0 | pre=0.41 nn=0.12 post=0.00 display=2.10 ms | dropped=0
+frames=60 fps=19.3 | pre=0.13 nn=0.02 post=0.00 display=5.49 ms | dropped=0
 ```
+and the sender reports, for 100 synthetic frames at 20 fps:
+```
+sent=100 results=100 lost=0
+round-trip latency: avg=7.2 ms  max=14.8 ms
+synthetic centre error: avg=16.3 px  max=25.9 px
+```
+The centre error is expected: the stub only knows which of 7×7 grid cells is brightest
+(one cell ≈ 46 px wide at 320×240), so its box is off by up to half a cell. A real model
+replaces this.
+
+No GUI? `python tools/display_viewer.py --save out` writes PNGs instead of opening a window.
 
 ---
 
