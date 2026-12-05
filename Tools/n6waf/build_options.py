@@ -1,7 +1,6 @@
 # encoding: utf-8
 """
-Optional features, turned on/off at configure time like ArduPilot's
-Tools/scripts/build_options.py:
+Optional features, turned on/off at configure time:
 
     ./waf configure --board sitl --disable-npu-stub
     ./waf configure --board N6570-DK --enable-camera-testpattern

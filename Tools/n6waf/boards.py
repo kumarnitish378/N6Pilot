@@ -1,7 +1,6 @@
 # encoding: utf-8
 """
-Board definitions for the N6Pilot waf build (modelled on ArduPilot's
-Tools/ardupilotwaf/boards.py).
+Board definitions for the N6Pilot waf build.
 
   sitl      - runs on the PC (Windows / Linux) with host GCC
   N6570-DK  - STM32N6570-DK, arm-none-eabi-gcc, described by
@@ -141,7 +140,7 @@ class n6(Board):
 
 
 def parse_hwdef(cfg, board):
-    """Minimal hwdef.dat parser (ArduPilot syntax subset):
+    """hwdef.dat parser:
          MCU <device define>        e.g. MCU STM32N657xx
          LDSCRIPT <file>            linker script in hwdef/common
          LOAD_ADDRESS <hex>         where the uploader puts the image

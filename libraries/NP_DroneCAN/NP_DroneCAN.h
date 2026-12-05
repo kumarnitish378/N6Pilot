@@ -2,7 +2,7 @@
 /*
   NP_DroneCAN: a DroneCAN node (libcanard + dronecan_dsdlc generated
   serializers, modules/DroneCAN) so an N6Pilot board shows up on the same CAN
-  bus as an ArduPilot flight controller and its peripherals:
+  bus as a DroneCAN flight controller and its peripherals:
 
     - uavcan.protocol.NodeStatus broadcast at 1 Hz
     - answers uavcan.protocol.GetNodeInfo (name "org.n6pilot.<app>")

@@ -1,5 +1,5 @@
 # STM32N6570-DK Discovery kit
-# ArduPilot-style hardware definition (subset), parsed by Tools/n6waf/boards.py
+# Hardware definition, parsed by Tools/n6waf/boards.py
 
 MCU STM32N657xx
 LDSCRIPT n6_fsbl_ram.ld

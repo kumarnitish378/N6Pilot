@@ -1,6 +1,6 @@
 # encoding: utf-8
 """
-waf helpers for N6Pilot applications (modelled on ArduPilot's ardupilotwaf.py).
+waf helpers for N6Pilot applications.
 
 In an application wscript:
 
@@ -109,14 +109,14 @@ def _run_python(cfg, args, pythonpath):
 
 @conf
 def generate_mavlink(cfg):
-    """MAVLink v2 C headers from modules/mavlink (ArduPilot dialect), via pymavlink's mavgen."""
+    """MAVLink v2 C headers (common dialect) from modules/mavlink, via pymavlink's mavgen."""
     top = cfg.srcnode.abspath()
-    xml = os.path.join(top, 'modules', 'mavlink', 'message_definitions', 'v1.0', 'ardupilotmega.xml')
+    xml = os.path.join(top, 'modules', 'mavlink', 'message_definitions', 'v1.0', 'common.xml')
     out = cfg.bldnode.make_node('generated/' + cfg.env.BOARD + '/GCS_MAVLink/include/mavlink/v2.0').abspath()
     _run_python(cfg, [os.path.join(top, 'modules', 'pymavlink', 'tools', 'mavgen.py'),
                       '--lang=C', '--wire-protocol=2.0', '--no-validate', '--output=' + out, xml],
                 [os.path.join(top, 'modules')])
-    cfg.msg('MAVLink headers', 'generated (ardupilotmega dialect)')
+    cfg.msg('MAVLink headers', 'generated (common dialect)')
 
 
 @conf
@@ -130,7 +130,7 @@ def generate_dronecan(cfg, messages):
     dsdl = os.path.join(top, 'modules', 'DroneCAN', 'DSDL')
     out = cfg.bldnode.make_node('generated/' + cfg.env.BOARD + '/dsdlc_generated')
     _run_python(cfg, [os.path.join(top, 'modules', 'DroneCAN', 'dronecan_dsdlc', 'dronecan_dsdlc.py'),
-                      '-O', out.abspath()] + [os.path.join(dsdl, d) for d in ('uavcan', 'dronecan', 'ardupilot')],
+                      '-O', out.abspath()] + [os.path.join(dsdl, d) for d in ('uavcan', 'dronecan')],
                 [os.path.join(top, 'modules', 'DroneCAN', 'pydronecan')])
     sources = []
     for m in messages:

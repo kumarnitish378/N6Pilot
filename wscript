@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # encoding: utf-8
 #
-# N6Pilot top-level build script (waf), laid out like ArduPilot's:
+# N6Pilot top-level build script (waf):
 #
 #   ./waf configure --board sitl          (or --board N6570-DK, see ./waf list_boards)
 #   ./waf persondetect                    build one application
@@ -125,6 +125,6 @@ def list_boards(ctx):
     print(' '.join(boards.get_boards_names()))
 
 
-# `./waf <group>` commands, one per program group (like ArduPilot's `./waf copter`)
+# `./waf <group>` commands, one per program group
 for _group in ('bin', 'persondetect'):
     type('build_' + _group, (Build.BuildContext,), {'cmd': _group, 'fun': 'build'})

@@ -6,7 +6,7 @@
 #define NP_HAL_WEAK              __attribute__((weak))
 
 /*
-  Defines main() for an application, like ArduPilot's AP_HAL_MAIN_CALLBACKS:
+  Defines main() for an application:
 
       PersonDetect persondetect;
       NP_HAL_MAIN_CALLBACKS(&persondetect);

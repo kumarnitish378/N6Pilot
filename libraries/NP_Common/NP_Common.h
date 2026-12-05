@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Common macros, as in ArduPilot's AP_Common.h
+// Common macros
 #pragma once
 
 #include <stddef.h>

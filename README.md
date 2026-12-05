@@ -1,17 +1,15 @@
 # N6Pilot
 
 Open-source firmware framework for **STM32N6** vision applications (Cortex-M55 +
-Neural-ART NPU), with the project layout, naming and build system of
-[ArduPilot](https://ardupilot.org). Write an application once, run it on your PC
-(SITL), then build it for the board.
+Neural-ART NPU). Write an application once, run it on your PC (SITL), then build
+it for the board.
 
 - **C++17, no vendor HAL**: hardware is reached through `NP_HAL` and CMSIS headers only
-- **waf build**, ArduPilot style: `./waf configure --board ...`, `./waf persondetect`, `--enable-*/--disable-*`
+- **waf build**: `./waf configure --board ...`, `./waf persondetect`, `--enable-*/--disable-*`
 - **Ubuntu and Windows**, with the same commands on both
 - **Accelerator first**: zero-copy camera → NPU input in NPU SRAM, asynchronous inference,
   2D-accelerator (DMA2D) blits overlapping the NPU, int8-domain thresholding in the decoders
-- **MAVLink** (ArduPilot dialect) and **DroneCAN**, so a board can sit next to an ArduPilot
-  flight controller as a smart camera
+- **MAVLink** and **DroneCAN**, so a board can sit next to a flight controller as a smart camera
 - **GPLv3**
 
 > Status: the SITL build runs the full pipeline with a real ST Model Zoo person
@@ -23,7 +21,7 @@ Neural-ART NPU), with the project layout, naming and build system of
 
 ```
 N6Pilot/
-├── PersonDetect/            application (like ArduCopter/): PersonDetect.cpp, config.h, wscript
+├── PersonDetect/            application: PersonDetect.cpp, config.h, wscript
 ├── libraries/
 │   ├── NP_HAL/              hardware abstraction: Console, Scheduler, Util, Network, CANIface, GFX2D
 │   ├── NP_HAL_SITL/         HAL for the PC (Windows / Linux)
@@ -48,8 +46,6 @@ N6Pilot/
 ```
 
 ### Conventions
-
-The conventions follow ArduPilot. The prefix is `NP_` (N6Pilot) instead of `AP_`.
 
 - Each library has a frontend class (`NP_Camera`), a backend base (`NP_Camera_Backend`) and
   backends (`NP_Camera_UDP`). Features are switched on in `*_config.h` with
@@ -145,12 +141,12 @@ python Tools/model/n6_model.py convert models/my_model.tflite   # ST Edge AI Cor
 - Conversion needs the `stedgeai` command line tool (ST Edge AI Core).
 - A model with a new output layout also needs a decoder in `NP_ObjectDetect`.
 
-## ArduPilot integration
+## Flight controller integration
 
 - **MAVLink**: the board sends a HEARTBEAT as an onboard controller (compid 191, sysid 1 by default),
   `CAMERA_TRACKING_IMAGE_STATUS` with the best detection, and `NAMED_VALUE_INT DET_CNT`.
   In SITL it sends to `--mavlink-to=ip:port` (default 127.0.0.1:14550). The headers are generated
-  at configure time from `modules/mavlink` (ardupilotmega dialect) with `modules/pymavlink`.
+  at configure time from `modules/mavlink` (common dialect) with `modules/pymavlink`.
 - **DroneCAN** (`--enable-dronecan`): the board broadcasts NodeStatus, answers GetNodeInfo
   as `org.n6pilot.persondetect`, and sends `debug.KeyValue` messages. It needs a CAN driver
   (STM32N6 FDCAN, TODO).

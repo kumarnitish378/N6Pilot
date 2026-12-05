@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Time and panic, implemented by each HAL (like ArduPilot's AP_HAL/system.h)
+// Time and panic, implemented by each HAL
 #pragma once
 
 #include <stdint.h>

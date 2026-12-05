@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
-  GCS_MAVLink: MAVLink v2 (ArduPilot "ardupilotmega" dialect, generated from
-  modules/mavlink at configure time) so an N6Pilot board can sit next to an
-  ArduPilot flight controller as a companion computer / smart camera:
+  GCS_MAVLink: MAVLink v2 (common dialect, generated from modules/mavlink at
+  configure time) so an N6Pilot board can work next to any MAVLink flight
+  controller as a companion computer / smart camera:
 
     - HEARTBEAT as MAV_TYPE_ONBOARD_CONTROLLER, component ONBOARD_COMPUTER
     - CAMERA_TRACKING_IMAGE_STATUS with the best detection (normalized box)
     - NAMED_VALUE_INT "DET_CNT" with the number of detections
 
   Transport: UDP to --mavlink-to=ip:port (default 127.0.0.1:14550, where
-  QGroundControl / MAVProxy / Mission Planner listen). UART transport to the
+  QGroundControl / MAVProxy listen). UART transport to the
   flight controller (TELEM port) comes with the STM32N6 USART driver.
  */
 #pragma once

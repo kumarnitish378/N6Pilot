@@ -8,7 +8,7 @@
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Waddress-of-packed-member"
-#include <mavlink/v2.0/ardupilotmega/mavlink.h>
+#include <mavlink/v2.0/common/mavlink.h>
 #pragma GCC diagnostic pop
 
 extern const NP_HAL::HAL& hal;

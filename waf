@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # encoding: utf-8
-# N6Pilot waf wrapper (same idea as ArduPilot's): runs the waf in modules/waf.
+# N6Pilot waf wrapper: runs the waf in modules/waf.
 #   Linux:   ./waf configure --board sitl && ./waf persondetect
 #   Windows: python waf configure --board sitl ; python waf persondetect   (or waf.bat)
 
