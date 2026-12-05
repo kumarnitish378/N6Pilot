@@ -41,7 +41,19 @@
 #define UDP_RESULT_HDR_SIZE  12u
 #define UDP_RESULT_DET_SIZE  12u
 
-enum { PIX_RGB888 = 1, PIX_RGB565 = 2, PIX_GRAY8 = 3 };
+/* Payload formats. PIX_F32 carries a float32 tensor (width = element count, height = 1). */
+enum { PIX_RGB888 = 1, PIX_RGB565 = 2, PIX_GRAY8 = 3, PIX_F32 = 4 };
+
+static inline uint32_t udp_bytes_per_elem(uint8_t fmt)
+{
+    switch (fmt) {
+    case PIX_RGB888: return 3u;
+    case PIX_RGB565: return 2u;
+    case PIX_GRAY8:  return 1u;
+    case PIX_F32:    return 4u;
+    default:         return 0u;
+    }
+}
 
 typedef struct {
     uint32_t magic;

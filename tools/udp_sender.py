@@ -17,19 +17,11 @@ import argparse
 import glob
 import os
 import socket
-import struct
 import time
 
 import numpy as np
 
-# Keep in sync with src/common/udp_proto.h
-FRAME_MAGIC = int.from_bytes(b"N6FR", "little")
-RESULT_MAGIC = int.from_bytes(b"N6RS", "little")
-HDR = struct.Struct("<IIHHHHBBHI")  # 24 bytes
-RES_HDR = struct.Struct("<IIHH")    # 12 bytes
-RES_DET = struct.Struct("<6H")      # 12 bytes
-MAX_PAYLOAD = 1400
-PIX_RGB888 = 1
+import n6proto as P
 
 
 def frames_synthetic(w, h):
@@ -75,12 +67,7 @@ def frames_opencv(src, w, h):
 
 def send_frame(sock, addr, frame_id, img):
     h, w, _ = img.shape
-    data = img.tobytes()
-    total = len(data)
-    count = (total + MAX_PAYLOAD - 1) // MAX_PAYLOAD
-    for i in range(count):
-        chunk = data[i * MAX_PAYLOAD:(i + 1) * MAX_PAYLOAD]
-        sock.sendto(HDR.pack(FRAME_MAGIC, frame_id, i, count, w, h, PIX_RGB888, 0, len(chunk), total) + chunk, addr)
+    P.send_chunked(sock, addr, frame_id, w, h, P.PIX_RGB888, img.tobytes())
 
 
 def poll_results(sock):
@@ -89,18 +76,13 @@ def poll_results(sock):
     while True:
         try:
             pkt, _ = sock.recvfrom(65536)
-        except (BlockingIOError, ConnectionResetError):
+        except BlockingIOError:
             return out
-        if len(pkt) < RES_HDR.size:
+        except ConnectionResetError:
             continue
-        magic, fid, n, _ = RES_HDR.unpack_from(pkt)
-        if magic != RESULT_MAGIC or len(pkt) < RES_HDR.size + n * RES_DET.size:
-            continue
-        dets = []
-        for i in range(n):
-            cls, score, x, y, w, h = RES_DET.unpack_from(pkt, RES_HDR.size + i * RES_DET.size)
-            dets.append({"cls": cls, "score": score / 1000.0, "box": (x, y, w, h)})
-        out.append((fid, dets))
+        res = P.parse_results(pkt)
+        if res:
+            out.append(res)
 
 
 def main():
@@ -128,7 +110,8 @@ def main():
     latencies, errors = [], []
     sent = received = 0
     period = 1.0 / args.fps
-    frame_id = int(time.time()) & 0xFFFF  # fresh ids each run
+    # Fresh ids each run (ms clock), so a quick re-run never reuses ids the app just saw.
+    frame_id = int(time.time() * 1000) & 0x7FFFFFFF
     cv2 = None
     if args.show:
         import cv2

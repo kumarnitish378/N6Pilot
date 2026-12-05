@@ -10,14 +10,10 @@ window - this stands in for the board's 800x480 LCD.
 import argparse
 import os
 import socket
-import struct
 
 import numpy as np
 
-FRAME_MAGIC = int.from_bytes(b"N6FR", "little")
-HDR = struct.Struct("<IIHHHHBBHI")
-MAX_PAYLOAD = 1400
-PIX_RGB565 = 2
+import n6proto as P
 
 
 def rgb565_to_bgr(buf, w, h):
@@ -44,34 +40,25 @@ def main():
     sock.bind(("", args.port))
     print(f"listening for display frames on UDP {args.port}")
 
-    cur_id, buf, got, count, done = None, None, None, 0, False
-    shown = dropped = 0
+    reasm = P.Reassembler()
+    shown = 0
     while True:
-        pkt, _ = sock.recvfrom(65536)
-        if len(pkt) < HDR.size:
+        try:
+            pkt, addr = sock.recvfrom(65536)
+        except ConnectionResetError:
             continue
-        magic, fid, idx, cnt, w, h, fmt, _, plen, total = HDR.unpack_from(pkt)
-        if magic != FRAME_MAGIC or fmt != PIX_RGB565 or total != w * h * 2 or idx >= cnt:
+        done = reasm.feed(pkt, addr)
+        if done is None:
             continue
-        if fid != cur_id:
-            if cur_id is not None and not done:
-                dropped += 1
-            cur_id, buf, got, count, done = fid, bytearray(total), set(), cnt, False
-        if done:
+        fid, w, h, fmt, data, _ = done
+        if fmt != P.PIX_RGB565:
             continue
-        off = idx * MAX_PAYLOAD
-        buf[off:off + plen] = pkt[HDR.size:HDR.size + plen]
-        got.add(idx)
-        if len(got) < count:
-            continue
-
-        img = rgb565_to_bgr(bytes(buf), w, h)
+        img = rgb565_to_bgr(data, w, h)
         shown += 1
-        done = True
         if args.save:
             if shown % args.every == 0:
                 cv2.imwrite(os.path.join(args.save, f"frame_{fid:08d}.png"), img)
-                print(f"saved frame {fid} (shown={shown} dropped={dropped})")
+                print(f"saved frame {fid} (shown={shown} dropped={reasm.dropped})")
         else:
             cv2.imshow("N6 display (UDP)", img)
             if cv2.waitKey(1) & 0xFF == ord("q"):

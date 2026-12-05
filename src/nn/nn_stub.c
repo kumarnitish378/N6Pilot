@@ -13,7 +13,7 @@
 #define GRID 7
 
 int nn_init(void)          { return 0; }
-const char *nn_name(void)  { return "stub (brightest-cell detector)"; }
+const char *nn_name(void)  { return MODEL_NAME; }
 
 int nn_run(const uint8_t *in, float *out, size_t out_cap)
 {

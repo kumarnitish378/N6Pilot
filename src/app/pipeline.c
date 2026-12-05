@@ -1,14 +1,16 @@
-/* pipeline.c - see pipeline.h */
+/* pipeline.c - see pipeline.h. Post-processing lives in postprocess.c. */
 #include "pipeline.h"
 #include "gfx.h"
 #include "udp_proto.h"
 
 int pipeline_preprocess(const frame_t *f, uint8_t *nn_in)
 {
-    if (f->w == 0 || f->h == 0 || frame_bytes_per_pixel(f->fmt) == 0) return -1;
+    if (f->w == 0 || f->h == 0) return -1;
+    if (f->fmt != PIX_RGB888 && f->fmt != PIX_RGB565 && f->fmt != PIX_GRAY8) return -1;
 
-    /* Nearest-neighbour stretch. On the board the camera pipeline delivers the
-       NN-sized image directly and this becomes a copy (or nothing). */
+    /* Nearest-neighbour stretch ("fit", as the model was trained). On the board
+       the camera pipeline delivers the NN-sized image directly and this becomes
+       a copy (or nothing). */
     for (int y = 0; y < NN_IN_H; y++) {
         int sy = y * f->h / NN_IN_H;
         uint8_t *dst = nn_in + (size_t)y * NN_IN_W * NN_IN_C;
@@ -19,37 +21,6 @@ int pipeline_preprocess(const frame_t *f, uint8_t *nn_in)
         }
     }
     return 0;
-}
-
-static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
-
-/* Decoder for the stub layout: out[0] = n, then n x {cls, score, cx, cy, w, h} (0..1).
-   TODO: add a decoder for the real model (e.g. YOLO / SSD) and select it here. */
-int pipeline_postprocess(const float *out, int n_out, const frame_t *f, results_t *r)
-{
-    r->frame_id = f->frame_id;
-    r->src_w = f->w;
-    r->src_h = f->h;
-    r->count = 0;
-    if (n_out < 1) return 0;
-
-    int n = (int)out[0];
-    if (n > (n_out - 1) / 6) n = (n_out - 1) / 6;
-
-    for (int i = 0; i < n && r->count < MAX_DETECTIONS; i++) {
-        const float *d = out + 1 + i * 6;
-        if (d[1] < SCORE_THRESHOLD) continue;
-        float x0 = clampf(d[2] - d[4] / 2, 0.0f, 1.0f), y0 = clampf(d[3] - d[5] / 2, 0.0f, 1.0f);
-        float x1 = clampf(d[2] + d[4] / 2, 0.0f, 1.0f), y1 = clampf(d[3] + d[5] / 2, 0.0f, 1.0f);
-        detection_t *o = &r->det[r->count++];
-        o->cls = (uint16_t)d[0];
-        o->score = d[1];
-        o->x = x0 * f->w;
-        o->y = y0 * f->h;
-        o->w = (x1 - x0) * f->w;
-        o->h = (y1 - y0) * f->h;
-    }
-    return r->count;
 }
 
 void pipeline_draw(const frame_t *f, const results_t *r, uint16_t *fb)
@@ -67,7 +38,11 @@ void pipeline_draw(const frame_t *f, const results_t *r, uint16_t *fb)
     }
 }
 
-static uint16_t to_u16(float v) { return (uint16_t)clampf(v + 0.5f, 0.0f, 65535.0f); }
+static uint16_t to_u16(float v)
+{
+    v += 0.5f;
+    return (uint16_t)(v < 0.0f ? 0.0f : v > 65535.0f ? 65535.0f : v);
+}
 
 size_t pipeline_encode_results(const results_t *r, uint8_t *buf, size_t cap)
 {

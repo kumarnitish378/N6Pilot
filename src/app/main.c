@@ -15,7 +15,7 @@
 #include "udp_proto.h"
 
 static uint8_t   s_nn_in[NN_IN_W * NN_IN_H * NN_IN_C];
-static float     s_nn_out[NN_OUT_MAX];
+static float     s_nn_out[NN_OUT_FLOATS];
 static results_t s_res;
 static uint8_t   s_res_pkt[UDP_RESULT_HDR_SIZE + MAX_DETECTIONS * UDP_RESULT_DET_SIZE];
 
@@ -35,8 +35,8 @@ static void report_results(const results_t *r)
 
 int app_run(void)
 {
-    printf("N6 vision app | source=%s | display=%s | nn=%s\n",
-           frame_source_name(), display_name(), nn_name());
+    printf("N6 vision app | source=%s | display=%s | nn=%s | input %dx%d\n",
+           frame_source_name(), display_name(), nn_name(), NN_IN_W, NN_IN_H);
 
     if (frame_source_init() != 0) { printf("ERROR: frame source init failed\n"); return 1; }
     if (nn_init() != 0)            { printf("ERROR: nn init failed\n");           return 1; }
@@ -60,7 +60,7 @@ int app_run(void)
         double t0 = plat_time_ms();
         if (pipeline_preprocess(&f, s_nn_in) != 0) { frame_source_release(&f); continue; }
         double t1 = plat_time_ms();
-        int n_out = nn_run(s_nn_in, s_nn_out, NN_OUT_MAX);
+        int n_out = nn_run(s_nn_in, s_nn_out, NN_OUT_FLOATS);
         double t2 = plat_time_ms();
         if (n_out < 0) { printf("ERROR: nn_run failed\n"); frame_source_release(&f); continue; }
         pipeline_postprocess(s_nn_out, n_out, &f, &s_res);

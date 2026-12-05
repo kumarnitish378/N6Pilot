@@ -31,10 +31,26 @@
 /* Neural-network backend                                                     */
 /* ------------------------------------------------------------------------- */
 #define NN_BACKEND_STUB     0  /* fake detector, no model needed               */
-#define NN_BACKEND_HOST_REF 1  /* reference model on the PC (TODO)             */
+#define NN_BACKEND_HOST_REF 1  /* real model run by tools/nn_server.py (PC)    */
 #define NN_BACKEND_NPU      2  /* Neural-ART NPU via ST Edge AI (board only)   */
 #ifndef NN_BACKEND
 #define NN_BACKEND          NN_BACKEND_STUB
+#endif
+
+/* ------------------------------------------------------------------------- */
+/* Model: sets input size, output layout and post-processing (model_config.h) */
+/* ------------------------------------------------------------------------- */
+#define MODEL_STUB_BRIGHTEST  0   /* goes with NN_BACKEND_STUB                 */
+#define MODEL_ST_YOLOXN_256   1   /* ST Model Zoo person detector, 256x256     */
+#ifndef NN_MODEL
+  #if NN_BACKEND == NN_BACKEND_STUB
+    #define NN_MODEL MODEL_STUB_BRIGHTEST
+  #else
+    #define NN_MODEL MODEL_ST_YOLOXN_256
+  #endif
+#endif
+#if (NN_BACKEND == NN_BACKEND_STUB) != (NN_MODEL == MODEL_STUB_BRIGHTEST)
+  #error "NN_BACKEND_STUB and MODEL_STUB_BRIGHTEST must be used together"
 #endif
 
 /* ------------------------------------------------------------------------- */
@@ -59,26 +75,36 @@
 #define FRAME_MAX_H        480
 #define FRAME_MAX_BYTES    (FRAME_MAX_W * FRAME_MAX_H * 3)
 
-#define NN_IN_W            224     /* model input size - match your model     */
-#define NN_IN_H            224
-#define NN_IN_C            3
-#define NN_OUT_MAX         8192    /* max floats produced by nn_run()         */
-
 #define DISPLAY_W          800     /* STM32N6570-DK LCD resolution            */
 #define DISPLAY_H          480
 
-#define MAX_DETECTIONS     32
-#define SCORE_THRESHOLD    0.30f
+#define MAX_DETECTIONS     32      /* kept after NMS                          */
+
+/* NN input/output sizes and thresholds come from the selected model */
+#include "model_config.h"
 
 /* ------------------------------------------------------------------------- */
 /* Network (used by FRAME_SRC_UDP and DISPLAY_UDP)                            */
 /* ------------------------------------------------------------------------- */
+#ifndef UDP_FRAME_PORT
 #define UDP_FRAME_PORT     5000    /* app listens here for frames             */
+#endif
 #ifndef UDP_DISPLAY_HOST
 #define UDP_DISPLAY_HOST   "127.0.0.1"  /* PC running display_viewer.py       */
 #endif
+#ifndef UDP_DISPLAY_PORT
 #define UDP_DISPLAY_PORT   5001
+#endif
 #define FRAME_TIMEOUT_MS   1000
+
+/* NN_BACKEND_HOST_REF: tools/nn_server.py runs the model */
+#ifndef NN_SERVER_HOST
+#define NN_SERVER_HOST     "127.0.0.1"
+#endif
+#ifndef NN_SERVER_PORT
+#define NN_SERVER_PORT     5002
+#endif
+#define NN_SERVER_TIMEOUT_MS 2000
 
 /* ------------------------------------------------------------------------- */
 /* Run control                                                                */

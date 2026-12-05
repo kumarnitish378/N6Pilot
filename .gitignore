@@ -5,3 +5,7 @@ __pycache__/
 out/
 board/**/Debug/
 board/**/Release/
+model/**/*.tflite
+model/**/*.onnx
+test_images/
+build_*/

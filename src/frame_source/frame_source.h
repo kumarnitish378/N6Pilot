@@ -53,9 +53,4 @@ static inline void frame_pixel_rgb(const frame_t *f, int x, int y, uint8_t *r, u
     }
 }
 
-static inline uint32_t frame_bytes_per_pixel(uint8_t fmt)
-{
-    return fmt == PIX_RGB888 ? 3u : fmt == PIX_RGB565 ? 2u : fmt == PIX_GRAY8 ? 1u : 0u;
-}
-
 #endif /* FRAME_SOURCE_H */

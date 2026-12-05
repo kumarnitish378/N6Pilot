@@ -13,16 +13,18 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 # Macro switches (host only supports the PC-capable options)
 set(FRAME_SOURCE "UDP"  CACHE STRING "Frame source: UDP")
 set(DISPLAY_SINK "UDP"  CACHE STRING "Display sink: UDP or NONE")
-set(NN_BACKEND   "STUB" CACHE STRING "NN backend: STUB or HOST_REF")
+set(NN_BACKEND   "HOST_REF" CACHE STRING "NN backend: HOST_REF (real model via tools/nn_server.py) or STUB")
 set(APP_MAX_FRAMES 0    CACHE STRING "Stop after N frames (0 = forever)")
 set_property(CACHE FRAME_SOURCE PROPERTY STRINGS UDP)
 set_property(CACHE DISPLAY_SINK PROPERTY STRINGS UDP NONE)
-set_property(CACHE NN_BACKEND   PROPERTY STRINGS STUB HOST_REF)
+set_property(CACHE NN_BACKEND   PROPERTY STRINGS HOST_REF STUB)
 
 add_executable(n6_app_host
     src/app/main.c
     src/app/pipeline.c
+    src/app/postprocess.c
     src/app/gfx.c
+    src/common/udp_chunk.c
     src/frame_source/frame_source_udp.c
     src/frame_source/frame_source_camera.c
     src/display/display_udp.c
@@ -63,4 +65,5 @@ if(MSVC)
     target_compile_options(n6_app_host PRIVATE /W4 /wd4206)
 else()
     target_compile_options(n6_app_host PRIVATE -Wall -Wextra -O2)
+    target_link_libraries(n6_app_host PRIVATE m)
 endif()
