@@ -75,8 +75,12 @@ public:
     void set_model(const Model &model) { _model = &model; }
     const Model *model() const { return _model; }
 
-    // decode one NPU output; returns the number of detections
-    uint16_t decode(const void *out, const NP_NPU_TensorInfo &info, uint32_t frame_id,
+    /*
+      Decode NPU outputs; returns the number of detections. ST_YOLOX takes
+      either one tensor with all heads concatenated (largest grid first, as
+      nn_server.py sends) or one tensor per head in any order (Neural-ART).
+     */
+    uint16_t decode(const NP_NPU_Output *outs, uint8_t n, uint32_t frame_id,
                     uint16_t src_width, uint16_t src_height, Results &res);
 
     const char *class_name(uint16_t cls) const;
@@ -90,8 +94,10 @@ private:
     };
 
     void decode_stub(const void *out, const NP_NPU_TensorInfo &info, Results &res);
+    bool decode_st_yolox(const NP_NPU_Output *outs, uint8_t n, Results &res);
+    void st_yolox_level(const NP_NPU_Output &o, uint32_t offset, uint8_t lvl, uint16_t &nc, uint32_t &idx);
     template <typename T>
-    void decode_st_yolox(const T *out, const NP_NPU_TensorInfo &info, Results &res);
+    void st_yolox_level_t(const T *p, const NP_NPU_TensorInfo &info, uint8_t lvl, uint16_t &nc, uint32_t &idx);
     void nms(uint16_t n, Results &res);
     void add_detection(Results &res, uint16_t cls, float score, float x0, float y0, float x1, float y1);
 

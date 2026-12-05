@@ -8,7 +8,7 @@
       uint8_t *in = npu.input_image().data;   // camera / DMA2D writes here
       npu.start();                            // cleans D-cache, kicks the NPU
       ...                                     // other work
-      if (npu.wait(100)) { decode(npu.output(), npu.output_info()); }
+      if (npu.wait(100)) { decode(npu); }     // npu.num_outputs(), npu.output(i)
 
   The input buffer lives in NPU-local SRAM (HAL_NPU_RAM_SECTION) aligned to
   the cache line, so the camera pipeline can write it directly (zero copy).
@@ -57,8 +57,9 @@ public:
     // true when the output of the last start() is ready
     bool wait(uint32_t timeout_ms);
 
-    const void *output() const;
-    const NP_NPU_TensorInfo &output_info() const;
+    // output tensors of the last inference
+    uint8_t num_outputs() const;
+    NP_NPU_Output output(uint8_t i) const;
 
     const char *name() const;
     uint32_t last_inference_us() const { return _last_us; }

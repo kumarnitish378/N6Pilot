@@ -57,6 +57,13 @@ def options(opt):
                  help='extra C/C++ define, e.g. --define NP_NPU_SITL_PORT=5102 (repeatable)')
     f = opt.add_option_group('N6Pilot optional features')
     build_options.add_options(f)
+    n = opt.add_option_group('N6Pilot Neural-ART NPU (with --enable-npu-neuralart)')
+    n.add_option('--npu-model', default=None,
+                 help='folder with the network C code from `Tools/model/n6_model.py convert` '
+                      '(network.c, network_ecblobs.h)')
+    n.add_option('--npu-runtime', default=None,
+                 help='ST Neural-ART runtime folder (holds Npu/ll_aton); '
+                      'default: $STEDGEAI_CORE_DIR/Middlewares/ST/AI')
     b = opt.add_option_group('N6Pilot build options')
     b.add_option('--upload', action='store_true', default=False,
                  help='load the firmware onto the board after building')
@@ -81,6 +88,7 @@ def configure(cfg):
     board.configure(cfg)
     build_options.configure(cfg)
     cfg.env.append_value('DEFINES', cfg.options.define)
+    cfg.configure_neuralart()
 
     cfg.generate_mavlink()
     cfg.generate_dronecan(DRONECAN_MESSAGES)

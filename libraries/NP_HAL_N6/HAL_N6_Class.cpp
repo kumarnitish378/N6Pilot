@@ -37,6 +37,13 @@ static void boot_report()
     } else {
         con.printf("psram  : FAILED: %s\n", psram_error());
     }
+    if (boot_status.nor_ok) {
+        con.printf("flash  : ok, octal DTR, read dummy cycles %u\n", nor_read_dcyc());
+    } else {
+        con.printf("flash  : FAILED: %s\n", nor_error());
+    }
+    con.printf("npu    : %s, %lu MHz\n", boot_status.npu_ok ? "ok" : "FAILED",
+               (unsigned long)(npu_hz() / 1000000U));
 
     // buffers placed in a RAM that did not come up would crash later
     if (!boot_status.npu_ram_ok && &__npu_ram_end__ != &__npu_ram_start__) {
@@ -52,6 +59,7 @@ void HAL_N6::run(int argc, char * const argv[], Callbacks *callbacks) const
     (void)argc;
     (void)argv;
     boot_report();
+    __enable_irq();         // device interrupts stay masked in the NVIC until a driver enables one
     callbacks->setup();
     for (;;) {
         callbacks->loop();

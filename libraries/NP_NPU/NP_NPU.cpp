@@ -12,9 +12,15 @@ extern const NP_HAL::HAL& hal;
 
 NP_NPU *NP_NPU::_singleton;
 
-// Input tensor in NPU-local SRAM, cache-line aligned so clean/invalidate never
-// touches neighbouring data.
-static uint8_t npu_input[NP_CACHE_ALIGN_UP(NP_NPU_MAX_INPUT_BYTES)] HAL_NPU_RAM_SECTION NP_ALIGNED(HAL_CACHE_LINE_SIZE);
+// Input tensor for backends without a fixed input address, cache-line aligned
+// so clean/invalidate never touches neighbouring data. In NPU SRAM, unless the
+// Neural-ART backend is built: its network owns the NPU SRAM.
+#if NP_NPU_NEURALART_ENABLED
+#define NP_NPU_INPUT_SECTION HAL_EXT_RAM_SECTION
+#else
+#define NP_NPU_INPUT_SECTION HAL_NPU_RAM_SECTION
+#endif
+static uint8_t npu_input[NP_CACHE_ALIGN_UP(NP_NPU_MAX_INPUT_BYTES)] NP_NPU_INPUT_SECTION NP_ALIGNED(HAL_CACHE_LINE_SIZE);
 
 uint8_t *NP_NPU_Backend::input_buffer()
 {
@@ -133,15 +139,17 @@ bool NP_NPU::wait(uint32_t timeout_ms)
     return true;
 }
 
-const void *NP_NPU::output() const
+uint8_t NP_NPU::num_outputs() const
 {
-    return _backend ? _backend->output() : nullptr;
+    return _backend ? _backend->num_outputs() : 0;
 }
 
-const NP_NPU_TensorInfo &NP_NPU::output_info() const
+NP_NPU_Output NP_NPU::output(uint8_t i) const
 {
-    static const NP_NPU_TensorInfo none {NP_NPU_DType::F32, 0, 1.0f, 0};
-    return _backend ? _backend->output_info() : none;
+    if (_backend == nullptr || i >= _backend->num_outputs()) {
+        return NP_NPU_Output{nullptr, {NP_NPU_DType::F32, 0, 1.0f, 0}};
+    }
+    return _backend->output_at(i);
 }
 
 const char *NP_NPU::name() const

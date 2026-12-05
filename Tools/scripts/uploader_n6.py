@@ -16,6 +16,11 @@ is first signed with STM32_SigningTool_CLI (part of STM32CubeProgrammer) in
 
   python Tools/scripts/uploader_n6.py --port COM5 build/N6570-DK/bin/persondetect.bin
   ./waf persondetect --upload --upload-port /dev/ttyACM0
+
+NPU weights go to the external NOR flash, through the ST-LINK (SWD) and the
+flash loader that comes with STM32CubeProgrammer. Board in development mode:
+
+  python Tools/scripts/uploader_n6.py --flash-weights build/models/<name>/network_weights.hex
 """
 import argparse
 import os
@@ -42,7 +47,12 @@ def run(cmd):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('firmware', help='raw .bin from the build')
+    ap.add_argument('firmware', nargs='?', help='raw .bin from the build')
+    ap.add_argument('--flash-weights', default=None, metavar='HEX',
+                    help='program NPU weights (.hex from n6_model.py convert) into the NOR flash over ST-LINK')
+    ap.add_argument('--loader', default=None,
+                    help='external flash loader (.stldr); default: MX66UW1G45G_STM32N6570-DK.stldr '
+                         'from STM32CubeProgrammer')
     ap.add_argument('--port', default=None, help='serial port, e.g. COM5 or /dev/ttyACM0')
     ap.add_argument('--baud', type=int, default=115200)
     ap.add_argument('--address', default='0x34180400', help='load address (code start, after the 1 KB header)')
@@ -51,6 +61,19 @@ def main():
     ap.add_argument('--no-sign', action='store_true', help='firmware is already signed')
     args = ap.parse_args()
 
+    if args.flash_weights:
+        prog = find_tool('STM32_Programmer_CLI', args.programmer)
+        loader = args.loader or os.path.join(os.path.dirname(prog), 'ExternalLoader',
+                                             'MX66UW1G45G_STM32N6570-DK.stldr')
+        if not os.path.isfile(loader):
+            sys.exit(f'flash loader not found: {loader} (give --loader)')
+        run([prog, '-c', 'port=SWD', 'mode=HOTPLUG', '-el', loader, '-hardRst', '-w', args.flash_weights])
+        print('weights programmed')
+        if not args.firmware:
+            return
+
+    if not args.firmware:
+        sys.exit('give the firmware .bin (or --flash-weights)')
     if not args.port:
         sys.exit('--port is required (e.g. --upload-port COM5)')
     fw = args.firmware

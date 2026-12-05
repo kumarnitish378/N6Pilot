@@ -4,10 +4,10 @@
   modules/cmsis-device-n6) - no vendor HAL / Cube code.
 
   Status (none of it tested on a board yet):
-    written: startup, caches, time, clocks (PLL1, 600 MHz CPU), NPU RAM
-      power-up, XSPI1 PSRAM (memory-mapped), USART1 console
-    TODO: XSPI2 NOR, Ethernet, FDCAN, DCMIPP + CSI-2 camera, LTDC display,
-      DMA2D, Neural-ART NPU
+    written: startup, caches, time, clocks (nominal 600 MHz CPU, overdrive
+      800 MHz CPU / 1 GHz NPU), NPU RAM power-up, XSPI1 PSRAM and XSPI2 NOR
+      flash (memory-mapped), USART1 console, Neural-ART NPU power/cache
+    TODO: Ethernet, FDCAN, DCMIPP + CSI-2 camera, LTDC display, DMA2D
  */
 #pragma once
 
@@ -50,6 +50,8 @@ struct BootStatus {
     bool console_ok;
     bool npu_ram_ok;
     bool psram_ok;
+    bool nor_ok;        // external flash memory-mapped (NPU weights)
+    bool npu_ok;        // Neural-ART powered, cache on
 };
 extern BootStatus boot_status;
 

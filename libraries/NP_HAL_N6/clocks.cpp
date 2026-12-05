@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
-  STM32N6 clock tree.
+  STM32N6 clock tree, from HSI 64 MHz.
 
-    HSI 64 MHz -> PLL1 (/4 x75 = 1200 MHz, or x100 = 1600 MHz with overdrive)
-      IC1  /2  -> CPU                 600 MHz  (800 MHz overdrive)
-      IC2  /3  -> AXI / system bus    400 MHz  (/4 with overdrive)
-      IC6  /3  -> system clock C      400 MHz
-      IC11 /3  -> system clock D      400 MHz
-    HCLK = bus / 2 = 200 MHz, PCLK1/2/4/5 = HCLK
+  nominal (HAL_N6_CPU_OVERDRIVE 0):
+    PLL1 /4 x75 = 1200 MHz
+      IC1  /2 -> CPU                       600 MHz
+      IC2  /3 -> AXI bus                   400 MHz
+      IC6  /3 -> NPU                       400 MHz
+      IC11 /3 -> NPU RAMs (AXISRAM3..6)    400 MHz
+  overdrive (HAL_N6_CPU_OVERDRIVE 1), as ST's STM32N6570-DK examples:
+    board SMPS to overdrive voltage, VOS high
+    PLL1 /2 x25 = 800 MHz:   IC1 /1 -> CPU 800 MHz, IC2 /2 -> AXI 400 MHz
+    PLL2 /8 x125 = 1000 MHz: IC6 /1 -> NPU 1000 MHz
+    PLL3 /8 x225 /2 = 900 MHz: IC11 /1 -> NPU RAMs 900 MHz
+  both: HCLK = AXI / 2 = 200 MHz, PCLK1/2/4/5 = HCLK
 
-  The ROM bootloader may leave the CPU on a PLL, so everything is moved back to
-  HSI before PLL1 is changed. If any step times out, the CPU stays on HSI and
+  The ROM bootloader may leave the CPU on a PLL, so everything moves back to
+  HSI before a PLL is changed. If a step times out, the CPU stays on HSI and
   clocks_init() returns false.
 
   UNTESTED on hardware.
@@ -19,7 +25,7 @@
 
 #if CONFIG_HAL_BOARD == HAL_BOARD_N6
 
-#include "n6_regs.h"
+#include "xspi.h"
 
 extern uint32_t SystemCoreClock;
 
@@ -27,17 +33,29 @@ namespace HALN6 {
 
 static constexpr uint32_t HSI_HZ = 64000000U;
 
-static constexpr uint32_t PLL_M = 4U;
+struct Pll {
+    uint8_t m, n, p1, p2;
+    constexpr uint32_t hz() const { return HSI_HZ / m * n / p1 / p2; }
+};
+
+// IC source select values
+static constexpr uint32_t IC_PLL1 = 0U, IC_PLL2 = 1U, IC_PLL3 = 2U;
+
 #if HAL_N6_CPU_OVERDRIVE
-static constexpr uint32_t PLL_N = 100U;     // 1600 MHz
-static constexpr uint32_t IC_CPU_DIV = 2U;  // 800 MHz
-static constexpr uint32_t IC_BUS_DIV = 4U;  // 400 MHz
+static constexpr Pll PLL1 {2, 25, 1, 1};        // 800 MHz
+static constexpr Pll PLL2 {8, 125, 1, 1};       // 1000 MHz
+static constexpr Pll PLL3 {8, 225, 1, 2};       // 900 MHz
+static constexpr uint32_t CPU_SRC = IC_PLL1, CPU_DIV = 1, CPU_HZ = PLL1.hz() / CPU_DIV;
+static constexpr uint32_t BUS_SRC = IC_PLL1, BUS_DIV = 2, BUS_HZ = PLL1.hz() / BUS_DIV;
+static constexpr uint32_t NPU_SRC = IC_PLL2, NPU_DIV = 1, NPU_HZ = PLL2.hz() / NPU_DIV;
+static constexpr uint32_t NPURAM_SRC = IC_PLL3, NPURAM_DIV = 1, NPURAM_HZ = PLL3.hz() / NPURAM_DIV;
 #else
-static constexpr uint32_t PLL_N = 75U;      // 1200 MHz
-static constexpr uint32_t IC_CPU_DIV = 2U;  // 600 MHz
-static constexpr uint32_t IC_BUS_DIV = 3U;  // 400 MHz
+static constexpr Pll PLL1 {4, 75, 1, 1};        // 1200 MHz
+static constexpr uint32_t CPU_SRC = IC_PLL1, CPU_DIV = 2, CPU_HZ = PLL1.hz() / CPU_DIV;
+static constexpr uint32_t BUS_SRC = IC_PLL1, BUS_DIV = 3, BUS_HZ = PLL1.hz() / BUS_DIV;
+static constexpr uint32_t NPU_SRC = IC_PLL1, NPU_DIV = 3, NPU_HZ = PLL1.hz() / NPU_DIV;
+static constexpr uint32_t NPURAM_SRC = IC_PLL1, NPURAM_DIV = 3, NPURAM_HZ = PLL1.hz() / NPURAM_DIV;
 #endif
-static constexpr uint32_t PLL_HZ = HSI_HZ / PLL_M * PLL_N;
 
 // switch values in CFGR1
 static constexpr uint32_t SW_HSI = 0U;
@@ -45,20 +63,14 @@ static constexpr uint32_t SW_IC = 3U;       // CPU: IC1, system bus: IC2/IC6/IC1
 
 static uint32_t _cpu_hz = HSI_HZ;
 static uint32_t _bus_hz = HSI_HZ;
+static uint32_t _npu_hz = HSI_HZ;
 
-static uint32_t hpre_shift()
-{
-    return (RCC->CFGR2 & RCC_CFGR2_HPRE_Msk) >> RCC_CFGR2_HPRE_Pos;
-}
-
-uint32_t cpu_hz()
-{
-    return _cpu_hz;
-}
+uint32_t cpu_hz() { return _cpu_hz; }
+uint32_t npu_hz() { return _npu_hz; }
 
 uint32_t hclk_hz()
 {
-    return _bus_hz >> hpre_shift();
+    return _bus_hz >> ((RCC->CFGR2 & RCC_CFGR2_HPRE_Msk) >> RCC_CFGR2_HPRE_Pos);
 }
 
 uint32_t pclk2_hz()
@@ -76,18 +88,62 @@ static bool switch_to(uint32_t cpu_sw, uint32_t sys_sw)
     return wait_bits(RCC->CFGR1, RCC_CFGR1_CPUSWS_Msk, cpu_sw << RCC_CFGR1_CPUSWS_Pos);
 }
 
-// ICx: source PLL1, divider div (1..256)
-static void ic_config(volatile uint32_t &cfgr, uint32_t enable_bit, uint32_t div)
+/*
+  PLLx from HSI, integer mode, no spread spectrum. The PLL1..4 registers and
+  the CSR/CCR/SR bits share one layout (PLLx bit = PLL1 bit << (x - 1)).
+ */
+static bool pll_start(uint32_t index, const Pll &p)
+{
+    volatile uint32_t *cfgr = &RCC->PLL1CFGR1 + 4U * index;     // 0x10 bytes per PLL
+    const uint32_t on = RCC_CSR_PLL1ONS_Msk << index;
+    const uint32_t rdy = RCC_SR_PLL1RDY_Msk << index;
+
+    RCC->CCR = on;
+    if (!wait_bits(RCC->SR, rdy, 0U)) {
+        return false;
+    }
+    cfgr[0] = (0U << RCC_PLL1CFGR1_PLL1SEL_Pos) |
+              (uint32_t(p.m) << RCC_PLL1CFGR1_PLL1DIVM_Pos) |
+              (uint32_t(p.n) << RCC_PLL1CFGR1_PLL1DIVN_Pos);         // BYP = 0
+    cfgr[1] = 0U;                                                    // no fraction
+    cfgr[2] = (uint32_t(p.p1) << RCC_PLL1CFGR3_PLL1PDIV1_Pos) |
+              (uint32_t(p.p2) << RCC_PLL1CFGR3_PLL1PDIV2_Pos) |
+              RCC_PLL1CFGR3_PLL1MODSSDIS_Msk | RCC_PLL1CFGR3_PLL1MODSSRST_Msk |
+              RCC_PLL1CFGR3_PLL1PDIVEN_Msk;
+    RCC->CSR = on;
+    return wait_bits(RCC->SR, rdy, rdy);
+}
+
+// ICx: source, divider (1..256)
+static void ic_config(volatile uint32_t &cfgr, uint32_t enable_bit, uint32_t src, uint32_t div)
 {
     RCC->DIVENCR = enable_bit;
-    cfgr = ((div - 1U) << RCC_IC1CFGR_IC1INT_Pos) | (0U << RCC_IC1CFGR_IC1SEL_Pos);
+    cfgr = ((div - 1U) << RCC_IC1CFGR_IC1INT_Pos) | (src << RCC_IC1CFGR_IC1SEL_Pos);
     RCC->DIVENSR = enable_bit;
 }
+
+#if HAL_N6_CPU_OVERDRIVE
+static bool overdrive_supply()
+{
+    // board SMPS to its overdrive voltage, let it settle, then VOS high
+    GPIO_TypeDef *port = HAL_N6_SMPS_PORT;
+    const uint32_t index = (uint32_t(reinterpret_cast<uintptr_t>(port)) - GPIOA_BASE) / 0x400U;
+    RCC->AHB4ENSR = 1UL << index;
+    (void)RCC->AHB4ENR;
+    port->BSRR = 1UL << HAL_N6_SMPS_PIN;
+    set_field(port->MODER, 3UL << (HAL_N6_SMPS_PIN * 2U), HAL_N6_SMPS_PIN * 2U, 1U);   // output
+    for (volatile uint32_t i = 0; i < 640000U; i++) {      // ~10 ms at 64 MHz
+    }
+    PWR->VOSCR |= PWR_VOSCR_VOS_Msk;
+    return wait_bits(PWR->VOSCR, PWR_VOSCR_VOSRDY_Msk, PWR_VOSCR_VOSRDY_Msk);
+}
+#endif
 
 bool clocks_init()
 {
     RCC->AHB4ENSR = RCC_AHB4ENSR_PWRENS_Msk;     // PWR registers (VOS, VDDIO)
     (void)RCC->AHB4ENR;
+
     // HSI on, undivided
     RCC->CSR = RCC_CSR_HSIONS_Msk;
     if (!wait_bits(RCC->SR, RCC_SR_HSIRDY_Msk, RCC_SR_HSIRDY_Msk)) {
@@ -99,39 +155,23 @@ bool clocks_init()
     if (!switch_to(SW_HSI, SW_HSI)) {
         return false;
     }
-    _cpu_hz = _bus_hz = HSI_HZ;
+    _cpu_hz = _bus_hz = _npu_hz = HSI_HZ;
     SystemCoreClock = HSI_HZ;
 
 #if HAL_N6_CPU_OVERDRIVE
-    PWR->VOSCR |= PWR_VOSCR_VOS_Msk;
-    if (!wait_bits(PWR->VOSCR, PWR_VOSCR_VOSRDY_Msk, PWR_VOSCR_VOSRDY_Msk)) {
+    if (!overdrive_supply() || !pll_start(0, PLL1) || !pll_start(1, PLL2) || !pll_start(2, PLL3)) {
+        return false;
+    }
+#else
+    if (!pll_start(0, PLL1)) {
         return false;
     }
 #endif
 
-    // PLL1: HSI / M * N, integer mode, no spread spectrum, P1 = P2 = 1
-    RCC->CCR = RCC_CCR_PLL1ONC_Msk;
-    if (!wait_bits(RCC->SR, RCC_SR_PLL1RDY_Msk, 0U)) {
-        return false;
-    }
-    RCC->PLL1CFGR1 = (0U << RCC_PLL1CFGR1_PLL1SEL_Pos) |
-                     (PLL_M << RCC_PLL1CFGR1_PLL1DIVM_Pos) |
-                     (PLL_N << RCC_PLL1CFGR1_PLL1DIVN_Pos);          // BYP = 0
-    RCC->PLL1CFGR2 = 0U;                                             // no fraction
-    RCC->PLL1CFGR3 = (1U << RCC_PLL1CFGR3_PLL1PDIV1_Pos) |
-                     (1U << RCC_PLL1CFGR3_PLL1PDIV2_Pos) |
-                     RCC_PLL1CFGR3_PLL1MODSSDIS_Msk |
-                     RCC_PLL1CFGR3_PLL1MODSSRST_Msk |
-                     RCC_PLL1CFGR3_PLL1PDIVEN_Msk;
-    RCC->CSR = RCC_CSR_PLL1ONS_Msk;
-    if (!wait_bits(RCC->SR, RCC_SR_PLL1RDY_Msk, RCC_SR_PLL1RDY_Msk)) {
-        return false;
-    }
-
-    ic_config(RCC->IC1CFGR, RCC_DIVENSR_IC1ENS_Msk, IC_CPU_DIV);
-    ic_config(RCC->IC2CFGR, RCC_DIVENSR_IC2ENS_Msk, IC_BUS_DIV);
-    ic_config(RCC->IC6CFGR, RCC_DIVENSR_IC6ENS_Msk, IC_BUS_DIV);
-    ic_config(RCC->IC11CFGR, RCC_DIVENSR_IC11ENS_Msk, IC_BUS_DIV);
+    ic_config(RCC->IC1CFGR, RCC_DIVENSR_IC1ENS_Msk, CPU_SRC, CPU_DIV);
+    ic_config(RCC->IC2CFGR, RCC_DIVENSR_IC2ENS_Msk, BUS_SRC, BUS_DIV);
+    ic_config(RCC->IC6CFGR, RCC_DIVENSR_IC6ENS_Msk, NPU_SRC, NPU_DIV);
+    ic_config(RCC->IC11CFGR, RCC_DIVENSR_IC11ENS_Msk, NPURAM_SRC, NPURAM_DIV);
 
     // HCLK = bus / 2, APB = HCLK, timers = HCLK
     RCC->CFGR2 = (1U << RCC_CFGR2_HPRE_Pos);
@@ -140,8 +180,10 @@ bool clocks_init()
         switch_to(SW_HSI, SW_HSI);
         return false;
     }
-    _cpu_hz = PLL_HZ / IC_CPU_DIV;
-    _bus_hz = PLL_HZ / IC_BUS_DIV;
+    _cpu_hz = CPU_HZ;
+    _bus_hz = BUS_HZ;
+    _npu_hz = NPU_HZ;
+    (void)NPURAM_HZ;
     SystemCoreClock = _cpu_hz;
     return true;
 }

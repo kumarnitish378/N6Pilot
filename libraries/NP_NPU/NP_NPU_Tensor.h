@@ -24,3 +24,10 @@ struct NP_NPU_TensorInfo {
         }
     }
 };
+
+// One output tensor of a network: data + how to read it. A network may have
+// several (e.g. one per detection head), each with its own quantization.
+struct NP_NPU_Output {
+    const void *data;
+    NP_NPU_TensorInfo info;
+};

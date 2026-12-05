@@ -115,7 +115,12 @@ void PersonDetect::loop()
     }
     const uint64_t t3 = NP_HAL::micros64();
 
-    detector.decode(npu.output(), npu.output_info(), frame.frame_id,
+    NP_NPU_Output outs[NP_NPU_MAX_OUTPUTS];
+    const uint8_t nout = MIN(npu.num_outputs(), uint8_t(NP_NPU_MAX_OUTPUTS));
+    for (uint8_t i = 0; i < nout; i++) {
+        outs[i] = npu.output(i);
+    }
+    detector.decode(outs, nout, frame.frame_id,
                     frame.image.width, frame.image.height, results);
     const uint64_t t4 = NP_HAL::micros64();
 

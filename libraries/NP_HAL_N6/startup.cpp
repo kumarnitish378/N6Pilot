@@ -48,6 +48,11 @@ void Reset_Handler(void)
     __disable_irq();
     __set_MSPLIM(0);
 
+    // variables live in AXISRAM1: make sure it is clocked (stack is in AXISRAM2)
+    RCC->MEMENSR = RCC_MEMENSR_AXISRAM1ENS_Msk | RCC_MEMENSR_AXISRAM2ENS_Msk;
+    (void)RCC->MEMENR;
+    __DSB();
+
     // .data from load address (no-op when loaded straight into RAM), .bss to zero
     uint32_t *src = &__data_load__;
     for (uint32_t *dst = &__data_start__; dst < &__data_end__;) {
@@ -83,6 +88,12 @@ WEAK_HANDLER(SVC_Handler);
 WEAK_HANDLER(DebugMon_Handler);
 WEAK_HANDLER(PendSV_Handler);
 WEAK_HANDLER(SysTick_Handler);
+// device interrupts that drivers / the NPU runtime provide
+WEAK_HANDLER(NPU0_IRQHandler);
+WEAK_HANDLER(NPU1_IRQHandler);
+WEAK_HANDLER(NPU2_IRQHandler);
+WEAK_HANDLER(NPU3_IRQHandler);
+WEAK_HANDLER(CACHEAXI_IRQHandler);
 }
 
 // Core exceptions + device interrupts (all go to Default_Handler until a driver claims one)
@@ -113,6 +124,11 @@ static constexpr VectorTable make_vector_table()
     for (uint32_t i = 0; i < NUM_DEVICE_IRQS; i++) {
         v.irq[i] = Default_Handler;
     }
+    v.irq[NPU0_IRQn] = NPU0_IRQHandler;
+    v.irq[NPU1_IRQn] = NPU1_IRQHandler;
+    v.irq[NPU2_IRQn] = NPU2_IRQHandler;
+    v.irq[NPU3_IRQn] = NPU3_IRQHandler;
+    v.irq[CACHEAXI_IRQn] = CACHEAXI_IRQHandler;
     return v;
 }
 

@@ -5,35 +5,24 @@
   NPU RAM: AXISRAM3..6 (4 x 448 KiB at 0x34200000) are off after reset. They
   get their clock, are taken out of shutdown in RAMCFG and are spot-checked.
 
-  PSRAM: AP Memory APS256XX (32 MiB, x16, 1.8 V) on XSPI1 port 1, octal
-  instructions, DTR address and 16-line DTR data with DQS. Steps:
-    1. VDDIO3 supply valid, pins to XSPI1, XSPIM direct mode, XSPI1 setup
-    2. global reset, mode registers (latencies, x16 mode)
-    3. find the read dummy cycles: write a pattern, read it back with each
-       value in HAL_N6_PSRAM_READ_DCYC_MIN..MAX
-    4. memory-mapped mode at 0x90000000, then a write/read test and an
-       address-line test over the whole 32 MiB
+  PSRAM: AP Memory APS256XX (32 MiB, x16, 1.8 V) on XSPI1 port 1. Octal
+  instructions, DTR address, 16-line DTR data with DQS. Steps:
+    1. VDDIO2 supply valid at 1.8 V, pins to XSPI1, XSPIM direct mode
+    2. global reset, mode registers (latency 7, x16 mode)
+    3. read dummy cycles: write a pattern, read it back with each value in
+       HAL_N6_PSRAM_READ_DCYC_MIN..MAX (expected: 6)
+    4. memory-mapped mode at 0x90000000, data, byte-mask and address tests
   Runs before the D-cache is on, so the test reaches the device.
 
-  UNTESTED on hardware. Values to check on a board are in board_config.h.
+  UNTESTED on hardware. Settings are in board_config.h.
  */
 #include "NP_HAL_N6.h"
 
 #if CONFIG_HAL_BOARD == HAL_BOARD_N6
 
-#include "n6_regs.h"
-
-extern uint32_t SystemCoreClock;
+#include "xspi.h"
 
 namespace HALN6 {
-
-static void spin_us(uint32_t us)
-{
-    const uint32_t start = DWT->CYCCNT;
-    const uint32_t cycles = us * (SystemCoreClock / 1000000U);
-    while (DWT->CYCCNT - start < cycles) {
-    }
-}
 
 // ------------------------------------------------------------------ NPU RAM
 
@@ -77,15 +66,15 @@ bool npu_ram_init()
 
 static constexpr uint32_t PSRAM_BASE = 0x90000000U;
 
-// APS256XX commands
+// APS256XX: 8-line SDR instruction, 8-line DTR 32-bit address
+static constexpr XspiCmd cmd(uint8_t instr, XspiCmd::Lines data_lines, bool dqs, uint8_t dummy)
+{
+    return XspiCmd{instr, XspiCmd::L8, false, 0, XspiCmd::L8, true, 3, data_lines, true, dqs, dummy};
+}
 static constexpr uint8_t CMD_READ = 0x20;       // linear burst read
 static constexpr uint8_t CMD_WRITE = 0xA0;      // linear burst write
 static constexpr uint8_t CMD_MR_WRITE = 0xC0;
 static constexpr uint8_t CMD_RESET = 0xFF;
-
-// XSPI line modes
-static constexpr uint32_t LINES_8 = 4U;
-static constexpr uint32_t LINES_16 = 5U;
 
 static const char *_psram_error;
 static uint8_t _dcyc_lo, _dcyc_hi;
@@ -100,83 +89,10 @@ static bool fail(const char *why)
     return false;
 }
 
-// 8-line SDR 8-bit instruction, 8-line DTR 32-bit address, optional DTR data
-static uint32_t ccr(bool data, bool wide, bool dqs)
-{
-    uint32_t v = (LINES_8 << XSPI_CCR_IMODE_Pos) |
-                 (LINES_8 << XSPI_CCR_ADMODE_Pos) | XSPI_CCR_ADDTR | (3U << XSPI_CCR_ADSIZE_Pos);
-    if (data) {
-        v |= ((wide ? LINES_16 : LINES_8) << XSPI_CCR_DMODE_Pos) | XSPI_CCR_DDTR;
-        if (dqs) {
-            v |= XSPI_CCR_DQSE;
-        }
-    }
-    return v;
-}
-
-static bool wait_tc()
-{
-    if (!wait_bits(XSPI1->SR, XSPI_SR_TCF, XSPI_SR_TCF)) {
-        return false;
-    }
-    XSPI1->FCR = XSPI_FCR_CTCF;
-    return true;
-}
-
-static bool start(uint32_t fmode, uint8_t instr, uint32_t addr, uint32_t len,
-                  uint32_t dcyc, bool wide, bool dqs)
-{
-    if (!wait_bits(XSPI1->SR, XSPI_SR_BUSY, 0U)) {
-        return false;
-    }
-    set_field(XSPI1->CR, XSPI_CR_FMODE_Msk, XSPI_CR_FMODE_Pos, fmode);
-    if (len) {
-        XSPI1->DLR = len - 1U;
-    }
-    XSPI1->TCR = XSPI_TCR_DHQC | (dcyc << XSPI_TCR_DCYC_Pos);
-    XSPI1->CCR = ccr(len != 0, wide, dqs);
-    XSPI1->IR = instr;
-    XSPI1->AR = addr;       // starts a read, or a write with no data
-    return true;
-}
-
-// len <= 32: fits the 64-byte FIFO, so the whole transfer is queued at once
-static bool xspi_write(uint8_t instr, uint32_t addr, const uint8_t *data, uint32_t len,
-                       uint32_t dcyc, bool wide, bool dqs)
-{
-    if (!start(0U, instr, addr, len, dcyc, wide, dqs)) {
-        return false;
-    }
-    volatile uint8_t *dr8 = reinterpret_cast<volatile uint8_t *>(&XSPI1->DR);
-    for (uint32_t i = 0; i < len; i++) {
-        *dr8 = data[i];
-    }
-    return wait_tc();
-}
-
-static bool xspi_read(uint8_t instr, uint32_t addr, uint8_t *data, uint32_t len,
-                      uint32_t dcyc, bool wide)
-{
-    if (!start(1U, instr, addr, len, dcyc, wide, true) || !wait_tc()) {
-        return false;
-    }
-    volatile uint8_t *dr8 = reinterpret_cast<volatile uint8_t *>(&XSPI1->DR);
-    for (uint32_t i = 0; i < len; i++) {
-        data[i] = *dr8;
-    }
-    return true;
-}
-
-static bool abort_transfer()
-{
-    XSPI1->CR |= XSPI_CR_ABORT;
-    return wait_bits(XSPI1->CR, XSPI_CR_ABORT, 0U) && wait_bits(XSPI1->SR, XSPI_SR_BUSY, 0U);
-}
-
 static bool mr_write(uint8_t reg, uint8_t value)
 {
-    const uint8_t two[2] = { value, value };     // DTR: one byte per clock edge
-    return xspi_write(CMD_MR_WRITE, reg, two, 2, 0U, false, false);
+    const uint8_t two[2] = { value, value };     // DTR: a byte per clock edge
+    return xspi_write(XSPI1, cmd(CMD_MR_WRITE, XspiCmd::L8, false, 0), reg, two, 2);
 }
 
 static void pins_init()
@@ -196,13 +112,14 @@ static bool find_read_latency()
     for (uint32_t i = 0; i < sizeof(pattern); i++) {
         pattern[i] = uint8_t(0x3C ^ (i * 37U));
     }
-    if (!xspi_write(CMD_WRITE, 0, pattern, sizeof(pattern), HAL_N6_PSRAM_WRITE_DCYC, true, true)) {
+    if (!xspi_write(XSPI1, cmd(CMD_WRITE, XspiCmd::L16, true, HAL_N6_PSRAM_WRITE_DCYC),
+                    0, pattern, sizeof(pattern))) {
         return fail("write timeout");
     }
     int lo = -1, hi = -1;
     for (uint32_t d = HAL_N6_PSRAM_READ_DCYC_MIN; d <= HAL_N6_PSRAM_READ_DCYC_MAX; d++) {
-        if (!xspi_read(CMD_READ, 0, back, sizeof(back), d, true)) {
-            if (!abort_transfer()) {
+        if (!xspi_read(XSPI1, cmd(CMD_READ, XspiCmd::L16, true, uint8_t(d)), 0, back, sizeof(back))) {
+            if (!xspi_abort(XSPI1)) {
                 return fail("read timeout");
             }
             continue;
@@ -223,21 +140,6 @@ static bool find_read_latency()
     }
     _dcyc_lo = uint8_t(lo);
     _dcyc_hi = uint8_t(hi);
-    return true;
-}
-
-static bool memory_mapped(uint32_t read_dcyc)
-{
-    if (!wait_bits(XSPI1->SR, XSPI_SR_BUSY, 0U)) {
-        return false;
-    }
-    XSPI1->TCR = XSPI_TCR_DHQC | (read_dcyc << XSPI_TCR_DCYC_Pos);
-    XSPI1->CCR = ccr(true, true, true);
-    XSPI1->IR = CMD_READ;
-    XSPI1->WTCR = HAL_N6_PSRAM_WRITE_DCYC << XSPI_WTCR_DCYC_Pos;
-    XSPI1->WCCR = ccr(true, true, true);        // DQS is the write data mask
-    XSPI1->WIR = CMD_WRITE;
-    set_field(XSPI1->CR, XSPI_CR_FMODE_Msk, XSPI_CR_FMODE_Pos, 3U);
     return true;
 }
 
@@ -283,30 +185,28 @@ static bool self_test()
 
 bool psram_init()
 {
-    // VDDIO3 (XSPI1 port 1 pins) is 1.8 V on the board: mark the supply valid
-    PWR->SVMCR3 |= PWR_SVMCR3_VDDIO3VMEN_Msk | PWR_SVMCR3_VDDIO3VRSEL_Msk;
-    if (!wait_bits(PWR->SVMCR3, PWR_SVMCR3_VDDIO3RDY_Msk, PWR_SVMCR3_VDDIO3RDY_Msk)) {
-        return fail("VDDIO3 not ready");
-    }
-    PWR->SVMCR3 |= PWR_SVMCR3_VDDIO3SV_Msk;
+    // ports O and P are supplied by VDDIO2, 1.8 V on the board
+    PWR->SVMCR3 |= PWR_SVMCR3_VDDIO2VRSEL_Msk;
+    PWR->SVMCR3 |= PWR_SVMCR3_VDDIO2SV_Msk;
 
     RCC->AHB5ENSR = RCC_AHB5ENSR_XSPI1ENS_Msk | RCC_AHB5ENSR_XSPIMENS_Msk;
     (void)RCC->AHB5ENR;
     set_field(RCC->CCIPR6, RCC_CCIPR6_XSPI1SEL_Msk, RCC_CCIPR6_XSPI1SEL_Pos, 0U);   // HCLK
-    XSPIM->CR = 0;          // direct: XSPI1 on port 1
+    XSPIM->CR = 0;          // direct mode: XSPI1 on port 1, XSPI2 on port 2
     pins_init();
 
-    XSPI1->CR = 0;
-    XSPI1->DCR1 = (6U << XSPI_DCR1_MTYP_Pos) |                          // AP Memory, 16-bit
-                  ((HAL_N6_PSRAM_SIZE_LOG2 - 1U) << XSPI_DCR1_DEVSIZE_Pos) |
-                  (1U << XSPI_DCR1_CSHT_Pos);
-    XSPI1->DCR2 = HAL_N6_PSRAM_PRESCALER << XSPI_DCR2_PRESCALER_Pos;
-    XSPI1->DCR3 = 11U << XSPI_DCR3_CSBOUND_Pos;                         // 2 KiB rows
-    XSPI1->DCR4 = HAL_N6_PSRAM_REFRESH << XSPI_DCR4_REFRESH_Pos;
-    XSPI1->FCR = XSPI_FCR_CTEF | XSPI_FCR_CTCF;
-    XSPI1->CR = XSPI_CR_EN;
+    // refresh: release CS at least every 2 us
+    const uint32_t clk_mhz = hclk_hz() / (HAL_N6_PSRAM_PRESCALER + 1U) / 1000000U;
+    xspi_setup(XSPI1,
+               (6U << XSPI_DCR1_MTYP_Pos) |                                   // AP Memory 16-bit
+               ((HAL_N6_PSRAM_SIZE_LOG2 - 1U) << XSPI_DCR1_DEVSIZE_Pos) |
+               (4U << XSPI_DCR1_CSHT_Pos),                                    // CS high 5 cycles
+               HAL_N6_PSRAM_PRESCALER,
+               14U,                                                           // 16 KiB boundary
+               2U * clk_mhz - 4U,
+               true);
 
-    if (!xspi_write(CMD_RESET, 0, nullptr, 0, 0U, false, false)) {
+    if (!xspi_write(XSPI1, cmd(CMD_RESET, XspiCmd::NONE, false, 0), 0, nullptr, 0)) {
         return fail("reset timeout");
     }
     spin_us(10);
@@ -318,7 +218,9 @@ bool psram_init()
     if (!find_read_latency()) {
         return false;
     }
-    if (!memory_mapped(_dcyc_lo)) {
+    const XspiCmd rd = cmd(CMD_READ, XspiCmd::L16, true, _dcyc_lo);
+    const XspiCmd wr = cmd(CMD_WRITE, XspiCmd::L16, true, HAL_N6_PSRAM_WRITE_DCYC);  // DQS = data mask
+    if (!xspi_memory_mapped(XSPI1, rd, &wr)) {
         return fail("memory-mapped mode");
     }
     return self_test();

@@ -101,6 +101,8 @@ void HALN6::system_init()
     boot_status.console_ok = console_uart_init();
     boot_status.npu_ram_ok = npu_ram_init();
     boot_status.psram_ok = psram_init();
+    boot_status.nor_ok = nor_init();
+    boot_status.npu_ok = npu_hw_init();
 
     SCB_EnableICache();
     SCB_EnableDCache();

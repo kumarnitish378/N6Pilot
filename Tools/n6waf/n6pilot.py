@@ -57,6 +57,13 @@ def np_program(bld, program_name, use, program_groups=('bin',), **kw):
     features = ['cxx', 'cxxprogram']
     if bld.env.HAL_LIB == 'NP_HAL_N6':
         features.append('n6_firmware')
+    use = Utils.to_list(use)
+    if bld.env.NPU_SOURCES:
+        if not bld.get_tgen_by_name_safe('npu_runtime'):
+            # ST code: built as is, its warnings are not ours to fix
+            bld.stlib(source=[bld.root.find_node(p) for p in bld.env.NPU_SOURCES],
+                      target='npu_runtime', name='npu_runtime', cflags=['-w'])
+        use.append('npu_runtime')
     bld(features=features,
         source=bld.path.ant_glob('*.cpp'),
         target='#bin/' + program_name,     # '#': relative to build/<board>
@@ -65,6 +72,73 @@ def np_program(bld, program_name, use, program_groups=('bin',), **kw):
         **kw)
     for g in program_groups:
         PROGRAM_GROUPS.setdefault(g, []).append(program_name)
+
+
+@conf
+def get_tgen_by_name_safe(bld, name):
+    try:
+        return bld.get_tgen_by_name(name)
+    except Exception:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Neural-ART NPU: ST's runtime and the generated network, from outside the repo
+
+# runtime files the generated network needs (relative to <runtime>/Npu/ll_aton)
+NPU_RUNTIME_FILES = [
+    'll_aton.c', 'll_aton_runtime.c', 'll_aton_cipher.c', 'll_aton_util.c',
+    'll_aton_lib.c', 'll_aton_lib_sw_operators.c', 'll_sw_float.c', 'll_sw_integer.c',
+    'ecloader.c',
+]
+
+NPU_DEFINES = [
+    'LL_ATON_PLATFORM=LL_ATON_PLAT_STM32N6',
+    'LL_ATON_OSAL=LL_ATON_OSAL_BARE_METAL',
+    'LL_ATON_RT_MODE=LL_ATON_RT_ASYNC',
+    'LL_ATON_SW_FALLBACK',
+    'LL_ATON_DBG_BUFFER_INFO_EXCLUDED=1',
+]
+
+
+@conf
+def configure_neuralart(cfg):
+    if 'NP_NPU_NEURALART_ENABLED=1' not in cfg.env.DEFINES:
+        return
+    if cfg.env.HAL_LIB != 'NP_HAL_N6':
+        cfg.fatal('--enable-npu-neuralart needs an STM32N6 board')
+
+    rt = cfg.options.npu_runtime
+    if not rt and os.environ.get('STEDGEAI_CORE_DIR'):
+        rt = os.path.join(os.environ['STEDGEAI_CORE_DIR'], 'Middlewares', 'ST', 'AI')
+    if not rt or not os.path.isfile(os.path.join(rt, 'Npu', 'll_aton', 'll_aton_runtime.h')):
+        cfg.fatal('Neural-ART runtime not found (%s).\n'
+                  'Install ST Edge AI Core and set STEDGEAI_CORE_DIR, or give '
+                  '--npu-runtime=<folder that holds Npu/ll_aton>' % rt)
+    rt = os.path.abspath(rt)
+    model = cfg.options.npu_model
+    if not model or not os.path.isfile(os.path.join(model, 'network.c')):
+        cfg.fatal('generated network not found (%s).\n'
+                  'Run: python Tools/model/n6_model.py convert <model.tflite>, then give '
+                  '--npu-model=<its output folder>' % model)
+    model = os.path.abspath(model)
+
+    ll = os.path.join(rt, 'Npu', 'll_aton')
+    sources = [os.path.join(ll, f) for f in NPU_RUNTIME_FILES if os.path.isfile(os.path.join(ll, f))]
+    sources.append(os.path.join(model, 'network.c'))
+    cfg.env.NPU_SOURCES = sources
+    cfg.env.append_value('INCLUDES', [ll, os.path.join(rt, 'Npu', 'Devices', 'STM32N6xx'),
+                                      os.path.join(rt, 'Inc'), model])
+    cfg.env.append_value('DEFINES', NPU_DEFINES)
+
+    # software kernels for layers the NPU cannot run (only linked if used)
+    lib = os.path.join(rt, 'Lib', 'GCC', 'ARMCortexM55')
+    archives = sorted(f for f in (os.listdir(lib) if os.path.isdir(lib) else [])
+                      if f.startswith('NetworkRuntime') and f.endswith('_CM55_GCC.a'))
+    if archives:
+        cfg.env.append_value('LDFLAGS', [os.path.join(lib, archives[0])])
+    cfg.msg('Neural-ART runtime', rt)
+    cfg.msg('Neural-ART network', model)
 
 
 # ---------------------------------------------------------------------------

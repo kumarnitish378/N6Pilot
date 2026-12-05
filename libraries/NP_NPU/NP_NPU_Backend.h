@@ -21,6 +21,12 @@ public:
     virtual const void *output() const = 0;
     const NP_NPU_TensorInfo &output_info() const { return _out_info; }
 
+    // networks with several output tensors override these
+    virtual uint8_t num_outputs() const { return 1; }
+    virtual NP_NPU_Output output_at(uint8_t i) const {
+        return i == 0 ? NP_NPU_Output{output(), _out_info} : NP_NPU_Output{nullptr, _out_info};
+    }
+
 protected:
     const NP_NPU::ModelIO _io;
     NP_NPU_TensorInfo _out_info {NP_NPU_DType::F32, 0, 1.0f, 0};

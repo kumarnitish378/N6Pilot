@@ -30,6 +30,11 @@
 #define NP_NPU_MAX_OUTPUT_ELEMS 8192
 #endif
 
+// most output tensors a network may have
+#ifndef NP_NPU_MAX_OUTPUTS
+#define NP_NPU_MAX_OUTPUTS 4
+#endif
+
 // nn_server.py address for the SITL backend
 #ifndef NP_NPU_SITL_SERVER
 #define NP_NPU_SITL_SERVER "127.0.0.1"

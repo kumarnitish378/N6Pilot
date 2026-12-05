@@ -1,19 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
-  Neural-ART NPU backend (STM32N6). NOT IMPLEMENTED YET - needs the board.
+  Neural-ART NPU backend (STM32N6).
 
-  Plan:
-   - the model is compiled with ST Edge AI Core (`stedgeai generate --target
-     stm32n6 --st-neural-art`), which emits the network as C code plus the
-     weights blob for external flash; Tools/scripts/n6_model.py will wrap it
-   - input_buffer() returns the network's fixed input address in AXISRAM, so
-     the DCMIPP camera pipe writes the tensor there directly (zero copy)
-   - start() launches the epoch list, an NPU interrupt completes it; wait()
-     sleeps with WFE until then
-   - outputs stay int8 (dtype I8 + scale/zero point): decoders threshold in
-     the quantized domain and dequantize only the few surviving candidates
-   - licensing: check the ST runtime (ll_aton) license against GPLv3 before
-     distributing binaries that link it
+  The network is compiled by ST Edge AI Core into C code that programs the
+  NPU (Tools/model/n6_model.py convert). It runs on ST's Neural-ART runtime
+  (ll_aton). Neither is part of N6Pilot (ST license, not GPL compatible for
+  distribution); the build takes them from your ST Edge AI Core install:
+
+      ./waf configure --board N6570-DK --enable-npu-neuralart \
+            --npu-model=build/models/<name>  [--npu-runtime=<dir>]
+
+  Binaries built this way contain ST code: check ST's license before you
+  distribute them.
+
+  How it runs:
+   - input_buffer() is the network's own input tensor (in NPU RAM), so the
+     camera / DMA2D writes the image there directly
+   - start() launches the first epochs and returns; the NPU raises an
+     interrupt as epochs finish; wait() runs the remaining epochs
+   - the outputs (one per detection head) stay int8 with their own
+     scale / zero point; decoders threshold in the quantized domain
+
+  The board side (NPU clocks, reset, bus security, NPU cache) is in
+  NP_HAL_N6/npu_hw.cpp. UNTESTED on hardware.
  */
 #pragma once
 
@@ -27,12 +36,21 @@ public:
 
     bool init() override;
     const char *name() const override { return "neural-art"; }
+    uint8_t *input_buffer() override { return _input; }
     bool start(const uint8_t *input) override;
     bool wait(uint32_t timeout_ms) override;
-    const void *output() const override { return _output; }
+
+    const void *output() const override { return _outputs[0].data; }
+    uint8_t num_outputs() const override { return _num_outputs; }
+    NP_NPU_Output output_at(uint8_t i) const override { return _outputs[i < _num_outputs ? i : 0]; }
 
 private:
-    const void *_output = nullptr;
+    bool step_until_waiting();
+
+    uint8_t *_input = nullptr;
+    uint8_t _num_outputs = 0;
+    NP_NPU_Output _outputs[NP_NPU_MAX_OUTPUTS] {};
+    bool _done = false;
 };
 
 #endif

@@ -12,7 +12,8 @@ Steps and the tools they need:
            cloned next to N6Pilot, with its own Python requirements / TensorFlow)
   test     numpy + opencv + ai-edge-litert (Tools/vision/requirements.txt)
   convert  ST Edge AI Core `stedgeai` CLI on PATH (free download from st.com)
-  deploy   ./waf configure --board N6570-DK --enable-npu-neuralart && ./waf persondetect --upload
+  deploy   ./waf configure --board N6570-DK --enable-npu-neuralart --npu-model=build/models/<name>
+           ./waf persondetect --upload; weights once: uploader_n6.py --flash-weights
 
 A model whose output layout is new also needs a decoder in libraries/NP_ObjectDetect
 and an entry in NP_ObjectDetect_Models.cpp.
@@ -66,17 +67,66 @@ def cmd_train(args):
     print('trained models are under', os.path.join(svc, 'object_detection', 'experiments_outputs'))
 
 
+MPOOL_DIR = os.path.join(TOP, 'Tools', 'model', 'mpools')
+WEIGHTS_ADDRESS = 0x70380000        # NOR flash, memory-mapped (see n6pilot_n6570dk.mpool)
+
+
+def write_ihex(data, base, path):
+    """Intel HEX with extended linear address records."""
+    def rec(addr16, rtype, payload):
+        b = bytes([len(payload), addr16 >> 8, addr16 & 0xFF, rtype]) + payload
+        return ':' + b.hex().upper() + '%02X' % ((-sum(b)) & 0xFF) + '\n'
+    out = []
+    upper = None
+    for off in range(0, len(data), 16):
+        addr = base + off
+        if addr >> 16 != upper:
+            upper = addr >> 16
+            out.append(rec(0, 4, bytes([upper >> 8, upper & 0xFF])))
+        out.append(rec(addr & 0xFFFF, 0, data[off:off + 16]))
+    out.append(rec(0, 1, b''))
+    with open(path, 'w') as f:
+        f.writelines(out)
+
+
 def cmd_convert(args):
     stedgeai = shutil.which('stedgeai')
     if stedgeai is None:
         sys.exit('stedgeai not found: install ST Edge AI Core and add it to PATH')
-    name = os.path.splitext(os.path.basename(args.model))[0]
+    model = os.path.abspath(args.model)
+    name = os.path.splitext(os.path.basename(model))[0]
     out = os.path.join(TOP, 'build', 'models', name)
+    ws = os.path.join(out, 'ws')
     os.makedirs(out, exist_ok=True)
-    run([stedgeai, 'generate', '--model', args.model, '--target', 'stm32n6', '--st-neural-art',
-         '--output', out, '--workspace', os.path.join(out, 'ws')])
-    print(f'network C code + weights in {out}\n'
-          'NOTE: the NP_NPU_NeuralART backend that links this is not implemented yet (needs the board).')
+    # memory map: Tools/model/mpools (NPU RAM, upper half of the PSRAM, weights in NOR flash)
+    run([stedgeai, 'generate', '--model', model, '--target', 'stm32n6',
+         '--st-neural-art', 'n6pilot@' + os.path.join(MPOOL_DIR, 'neuralart_n6570dk.json'),
+         '--input-data-type', 'uint8', '--output-data-type', 'int8',
+         '--output', out, '--workspace', ws], cwd=MPOOL_DIR)
+
+    for f in ('network.c', 'network_ecblobs.h'):
+        if not os.path.isfile(os.path.join(out, f)):
+            sys.exit(f'stedgeai did not write {f} to {out}')
+    raw = os.path.join(out, 'network_atonbuf.xSPI2.raw')
+    if os.path.isfile(raw):
+        with open(raw, 'rb') as f:
+            data = f.read()
+        hexfile = os.path.join(out, 'network_weights.hex')
+        write_ihex(data, WEIGHTS_ADDRESS, hexfile)
+        print(f'weights: {len(data)} bytes at 0x{WEIGHTS_ADDRESS:08X} -> {hexfile}')
+    else:
+        hexfile = None
+        print('no weights file for the external flash (all weights are in the C code)')
+
+    rel = os.path.relpath(out, TOP)
+    print(f"""
+network C code in {rel}
+next:
+  ./waf configure --board N6570-DK --enable-npu-neuralart --npu-model={rel}
+  ./waf persondetect""")
+    if hexfile:
+        print(f'  python Tools/scripts/uploader_n6.py --flash-weights {os.path.relpath(hexfile, TOP)}'
+              '   # once, over ST-LINK')
 
 
 def main():

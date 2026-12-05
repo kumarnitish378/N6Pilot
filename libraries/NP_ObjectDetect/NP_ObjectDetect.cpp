@@ -10,32 +10,24 @@ const char *NP_ObjectDetect::class_name(uint16_t cls) const
     return (_model != nullptr && cls < _model->nb_classes) ? _model->class_names[cls] : "?";
 }
 
-uint16_t NP_ObjectDetect::decode(const void *out, const NP_NPU_TensorInfo &info, uint32_t frame_id,
+uint16_t NP_ObjectDetect::decode(const NP_NPU_Output *outs, uint8_t n, uint32_t frame_id,
                                  uint16_t src_width, uint16_t src_height, Results &res)
 {
     res.frame_id = frame_id;
     res.src_width = src_width;
     res.src_height = src_height;
     res.count = 0;
-    if (_model == nullptr || out == nullptr || info.elements < _model->output_elements()) {
+    if (_model == nullptr || outs == nullptr || n == 0 || outs[0].data == nullptr) {
         return 0;
     }
     switch (_model->decoder) {
     case Decoder::STUB:
-        decode_stub(out, info, res);
+        if (outs[0].info.elements >= _model->output_elements()) {
+            decode_stub(outs[0].data, outs[0].info, res);
+        }
         break;
     case Decoder::ST_YOLOX:
-        switch (info.dtype) {
-        case NP_NPU_DType::F32:
-            decode_st_yolox(static_cast<const float *>(out), info, res);
-            break;
-        case NP_NPU_DType::I8:
-            decode_st_yolox(static_cast<const int8_t *>(out), info, res);
-            break;
-        case NP_NPU_DType::U8:
-            decode_st_yolox(static_cast<const uint8_t *>(out), info, res);
-            break;
-        }
+        decode_st_yolox(outs, n, res);
         break;
     }
     return res.count;
@@ -90,8 +82,62 @@ void NP_ObjectDetect::decode_stub(const void *out, const NP_NPU_TensorInfo &info
   outputs in the quantized domain - so the ~99% of cells that are background
   cost one compare each and are never dequantized.
  */
+bool NP_ObjectDetect::decode_st_yolox(const NP_NPU_Output *outs, uint8_t n, Results &res)
+{
+    const Model &m = *_model;
+    const uint32_t attrs = 5U + m.nb_classes;
+    uint16_t nc = 0;
+    uint32_t idx = 0;
+
+    if (n == 1) {
+        // all heads in one tensor, largest grid first
+        if (outs[0].info.elements < m.output_elements()) {
+            return false;
+        }
+        uint32_t offset = 0;
+        for (uint8_t lvl = 0; lvl < m.nb_levels; lvl++) {
+            st_yolox_level(outs[0], offset, lvl, nc, idx);
+            offset += uint32_t(m.in_width / m.strides[lvl]) * (m.in_height / m.strides[lvl]) * attrs;
+        }
+    } else {
+        // one tensor per head: match heads by size, decode largest grid first
+        // so the candidate order (NMS tie-break) is the same as above
+        for (uint8_t lvl = 0; lvl < m.nb_levels; lvl++) {
+            const uint32_t want = uint32_t(m.in_width / m.strides[lvl]) * (m.in_height / m.strides[lvl]) * attrs;
+            const NP_NPU_Output *o = nullptr;
+            for (uint8_t i = 0; i < n; i++) {
+                if (outs[i].data != nullptr && outs[i].info.elements == want) {
+                    o = &outs[i];
+                }
+            }
+            if (o == nullptr) {
+                return false;
+            }
+            st_yolox_level(*o, 0, lvl, nc, idx);
+        }
+    }
+    nms(nc, res);
+    return true;
+}
+
+void NP_ObjectDetect::st_yolox_level(const NP_NPU_Output &o, uint32_t offset, uint8_t lvl, uint16_t &nc, uint32_t &idx)
+{
+    switch (o.info.dtype) {
+    case NP_NPU_DType::F32:
+        st_yolox_level_t(static_cast<const float *>(o.data) + offset, o.info, lvl, nc, idx);
+        break;
+    case NP_NPU_DType::I8:
+        st_yolox_level_t(static_cast<const int8_t *>(o.data) + offset, o.info, lvl, nc, idx);
+        break;
+    case NP_NPU_DType::U8:
+        st_yolox_level_t(static_cast<const uint8_t *>(o.data) + offset, o.info, lvl, nc, idx);
+        break;
+    }
+}
+
 template <typename T>
-void NP_ObjectDetect::decode_st_yolox(const T *out, const NP_NPU_TensorInfo &info, Results &res)
+void NP_ObjectDetect::st_yolox_level_t(const T *p, const NP_NPU_TensorInfo &info, uint8_t lvl,
+                                       uint16_t &nc, uint32_t &idx)
 {
     const Model &m = *_model;
     const uint32_t attrs = 5U + m.nb_classes;
@@ -103,60 +149,54 @@ void NP_ObjectDetect::decode_st_yolox(const T *out, const NP_NPU_TensorInfo &inf
     if (quantized) {
         raw_obj_th = raw_obj_th / info.scale + float(info.zero_point);
     }
-    auto deq = [&](const T *p, uint32_t a) -> float {
-        return quantized ? info.scale * (float(p[a]) - float(info.zero_point)) : float(p[a]);
+    auto deq = [&](const T *q, uint32_t a) -> float {
+        return quantized ? info.scale * (float(q[a]) - float(info.zero_point)) : float(q[a]);
     };
 
-    uint16_t nc = 0;
-    uint32_t idx = 0;
-    const T *p = out;
-    for (uint8_t lvl = 0; lvl < m.nb_levels; lvl++) {
-        const uint16_t gw = m.in_width / m.strides[lvl];
-        const uint16_t gh = m.in_height / m.strides[lvl];
-        const float inv_gw = 1.0f / gw, inv_gh = 1.0f / gh;
-        for (uint16_t row = 0; row < gh; row++) {
-            for (uint16_t col = 0; col < gw; col++, p += attrs, idx++) {
-                uint16_t cls = 0;
-                float score;
-                if (m.nb_classes == 1) {
-                    if (float(p[4]) < raw_obj_th) {
-                        continue;                   // fast reject, no exp()
-                    }
-                    score = sigmoidf_np(deq(p, 4));
-                } else {
-                    float mx = deq(p, 5);
-                    for (uint16_t c = 1; c < m.nb_classes; c++) {
-                        const float v = deq(p, 5U + c);
-                        if (v > mx) {
-                            mx = v;
-                            cls = c;
-                        }
-                    }
-                    float sum = 0;
-                    for (uint16_t c = 0; c < m.nb_classes; c++) {
-                        sum += expf(deq(p, 5U + c) - mx);
-                    }
-                    score = sigmoidf_np(deq(p, 4)) / sum;
+    const uint16_t gw = m.in_width / m.strides[lvl];
+    const uint16_t gh = m.in_height / m.strides[lvl];
+    const float inv_gw = 1.0f / gw, inv_gh = 1.0f / gh;
+    for (uint16_t row = 0; row < gh; row++) {
+        for (uint16_t col = 0; col < gw; col++, p += attrs, idx++) {
+            uint16_t cls = 0;
+            float score;
+            if (m.nb_classes == 1) {
+                if (float(p[4]) < raw_obj_th) {
+                    continue;                   // fast reject, no exp()
                 }
-                if (score < conf_th || nc >= NP_OBJECTDETECT_MAX_CANDIDATES) {
-                    continue;
+                score = sigmoidf_np(deq(p, 4));
+            } else {
+                float mx = deq(p, 5);
+                for (uint16_t c = 1; c < m.nb_classes; c++) {
+                    const float v = deq(p, 5U + c);
+                    if (v > mx) {
+                        mx = v;
+                        cls = c;
+                    }
                 }
-                const float cx = (col + sigmoidf_np(deq(p, 0))) * inv_gw;
-                const float cy = (row + sigmoidf_np(deq(p, 1))) * inv_gh;
-                const float hw = 0.5f * m.anchor_w * expf(deq(p, 2));
-                const float hh = 0.5f * m.anchor_h * expf(deq(p, 3));
-                Candidate &c = _cand[nc++];
-                c.x0 = cx - hw;
-                c.y0 = cy - hh;
-                c.x1 = cx + hw;
-                c.y1 = cy + hh;
-                c.score = score;
-                c.cls = cls;
-                c.idx = uint16_t(idx);
+                float sum = 0;
+                for (uint16_t c = 0; c < m.nb_classes; c++) {
+                    sum += expf(deq(p, 5U + c) - mx);
+                }
+                score = sigmoidf_np(deq(p, 4)) / sum;
             }
+            if (score < conf_th || nc >= NP_OBJECTDETECT_MAX_CANDIDATES) {
+                continue;
+            }
+            const float cx = (col + sigmoidf_np(deq(p, 0))) * inv_gw;
+            const float cy = (row + sigmoidf_np(deq(p, 1))) * inv_gh;
+            const float hw = 0.5f * m.anchor_w * expf(deq(p, 2));
+            const float hh = 0.5f * m.anchor_h * expf(deq(p, 3));
+            Candidate &c = _cand[nc++];
+            c.x0 = cx - hw;
+            c.y0 = cy - hh;
+            c.x1 = cx + hw;
+            c.y1 = cy + hh;
+            c.score = score;
+            c.cls = cls;
+            c.idx = uint16_t(idx);
         }
     }
-    nms(nc, res);
 }
 
 static float iou(float ax0, float ay0, float ax1, float ay1, float bx0, float by0, float bx1, float by1)
