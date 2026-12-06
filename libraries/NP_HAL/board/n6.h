@@ -11,7 +11,10 @@
 // Sections are defined by libraries/NP_HAL_N6/hwdef/common/*.ld
 #define HAL_NPU_RAM_SECTION     __attribute__((section(".npu_ram")))
 #define HAL_EXT_RAM_SECTION     __attribute__((section(".ext_ram")))
+// not cached (MPU region): DMA descriptors and small DMA buffers
+#define HAL_NOCACHE_SECTION     __attribute__((section(".nocache")))
 
+// Ethernet + lwIP (NP_HAL_N6/eth.cpp, Network.cpp); hwdef.dat: define HAL_HAVE_NETWORK 0 to leave it out
 #ifndef HAL_HAVE_NETWORK
-#define HAL_HAVE_NETWORK        0       // TODO: Ethernet driver
+#define HAL_HAVE_NETWORK        1
 #endif

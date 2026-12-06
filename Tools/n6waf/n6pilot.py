@@ -64,6 +64,12 @@ def np_program(bld, program_name, use, program_groups=('bin',), **kw):
             bld.stlib(source=[bld.root.find_node(p) for p in bld.env.FREERTOS_SOURCES],
                       target='freertos', name='freertos')
         use.append('freertos')
+    if bld.env.LWIP_SOURCES:
+        if not bld.get_tgen_by_name_safe('lwip'):
+            # third-party code, built as is
+            bld.stlib(source=[bld.root.find_node(p) for p in bld.env.LWIP_SOURCES],
+                      target='lwip', name='lwip', cflags=['-w'])
+        use.append('lwip')
     if bld.env.NPU_SOURCES:
         if not bld.get_tgen_by_name_safe('npu_runtime'):
             # ST code: built as is, its warnings are not ours to fix
@@ -153,7 +159,21 @@ def configure_neuralart(cfg):
 # ---------------------------------------------------------------------------
 class n6_bin(Task.Task):
     color = 'CYAN'
-    run_str = '${OBJCOPY} -O binary ${SRC} ${TGT}'
+    run_str = '${OBJCOPY} -O binary -R .norx ${SRC} ${TGT}'
+
+
+class n6_norhex(Task.Task):
+    """the NOR flash part of the image (.norx), if any, as Intel HEX"""
+    color = 'CYAN'
+
+    def run(self):
+        out = self.outputs[0].abspath()
+        r = self.exec_command(self.env.OBJCOPY + ['-O', 'ihex', '-j', '.norx',
+                                                   self.inputs[0].abspath(), out])
+        if r == 0 and os.path.getsize(out) <= 16:
+            os.remove(out)          # nothing in NOR: no file
+            open(out, 'w').close()
+        return r
 
 
 class n6_size(Task.Task):
@@ -170,6 +190,7 @@ class n6_size(Task.Task):
 def n6_firmware(self):
     elf = self.link_task.outputs[0]
     self.create_task('n6_bin', elf, elf.change_ext('.bin'))
+    self.create_task('n6_norhex', elf, elf.change_ext('_nor.hex'))
     self.create_task('n6_size', elf)
 
 

@@ -19,3 +19,7 @@ define HAL_BOARD_NAME "N6570-DK"
 # MAVLink runs on SERIAL1 (USART2, Arduino D0/D1) to the flight controller.
 define NP_CAMERA_TESTPATTERN_ENABLED 1
 define NP_NPU_STUB_ENABLED 1
+# frames over Ethernet from the PC (Tools/vision/udp_sender.py) / to the PC viewer:
+# set to 1 to try the NPU on real images before the camera driver is verified
+define NP_CAMERA_UDP_ENABLED 0
+define NP_DISPLAY_UDP_ENABLED 0

@@ -28,3 +28,6 @@
 [submodule "modules/FreeRTOS-Kernel"]
 	path = modules/FreeRTOS-Kernel
 	url = https://github.com/FreeRTOS/FreeRTOS-Kernel.git
+[submodule "modules/lwip"]
+	path = modules/lwip
+	url = https://github.com/lwip-tcpip/lwip.git

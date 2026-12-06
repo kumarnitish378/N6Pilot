@@ -126,7 +126,7 @@ next:
   ./waf persondetect""")
     if hexfile:
         print(f'  python Tools/scripts/uploader_n6.py --flash-weights {os.path.relpath(hexfile, TOP)}'
-              '   # once, over ST-LINK')
+              ' --flash-weights build/N6570-DK/bin/persondetect_nor.hex   # over ST-LINK')
 
 
 def main():

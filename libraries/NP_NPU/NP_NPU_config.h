@@ -5,7 +5,7 @@
 
 // NPU emulated on the PC: Tools/vision/nn_server.py runs the .tflite model
 #ifndef NP_NPU_SITL_ENABLED
-#define NP_NPU_SITL_ENABLED HAL_HAVE_NETWORK
+#define NP_NPU_SITL_ENABLED (CONFIG_HAL_BOARD == HAL_BOARD_SITL)
 #endif
 
 // CPU stand-in "model" (brightest grid cell), no model file needed

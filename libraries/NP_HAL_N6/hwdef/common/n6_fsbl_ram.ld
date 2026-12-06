@@ -16,6 +16,13 @@
                 built; the application then must not place data here
     EXTRAM      the lower 16 MiB; the network may use the upper 16 MiB
     0x70380000  network weights in the NOR flash (memory-mapped)
+
+  NORX (0x70200000, 1.5 MiB below the weights) holds read-only data that is
+  too big for the RAM image: the Neural-ART epoch-controller command blobs
+  and anything placed in the .norx section. The build writes it to
+  <app>_nor.hex, programmed over ST-LINK like the weights
+  (uploader_n6.py --flash-weights). It reads only once system_init() has
+  memory-mapped the NOR flash.
 */
 
 MEMORY
@@ -25,6 +32,7 @@ MEMORY
     RAM    (rwx) : ORIGIN = 0x34080000, LENGTH = 512K     /* AXISRAM1: data, bss, heap */
     NPURAM (rw)  : ORIGIN = 0x34200000, LENGTH = 1792K    /* AXISRAM3..6 (NPU)     */
     EXTRAM (rw)  : ORIGIN = 0x90000000, LENGTH = 16M      /* XSPI1 PSRAM, lower half */
+    NORX   (r)   : ORIGIN = 0x70200000, LENGTH = 1536K    /* XSPI2 NOR, memory-mapped */
 }
 
 ENTRY(Reset_Handler)
@@ -39,6 +47,15 @@ SECTIONS
         __vectors_start__ = .;
         KEEP(*(.isr_vector))
     } > CODE
+
+    .norx :
+    {
+        __norx_start__ = .;
+        *(.rodata._ec_blob_*)
+        *(.norx .norx.*)
+        . = ALIGN(4);
+        __norx_end__ = .;
+    } > NORX
 
     .text :
     {
@@ -86,6 +103,15 @@ SECTIONS
         __bss_end__ = .;
     } > RAM
 
+    /* not cached (MPU region from system_init): DMA descriptors / buffers */
+    .nocache (NOLOAD) :
+    {
+        . = ALIGN(32);
+        __nocache_start__ = .;
+        *(.nocache .nocache.*)
+        . = ALIGN(32);
+        __nocache_end__ = .;
+    } > RAM
     /* small heap for newlib internals only; N6Pilot code does not allocate */
     .heap (NOLOAD) :
     {

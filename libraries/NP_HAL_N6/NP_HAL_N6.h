@@ -7,7 +7,8 @@
     written: startup, caches, time, clocks (nominal 600 MHz CPU, overdrive
       800 MHz CPU / 1 GHz NPU), NPU RAM power-up, XSPI1 PSRAM and XSPI2 NOR
       flash (memory-mapped), USART1 console, Neural-ART NPU power/cache
-    TODO: Ethernet, FDCAN, DCMIPP + CSI-2 camera, LTDC display, DMA2D
+      FreeRTOS, USART2 with GPDMA, FDCAN1, ETH1 RGMII + lwIP
+    TODO: DCMIPP + CSI-2 camera, LTDC display, DMA2D, JPEG, VENC
  */
 #pragma once
 

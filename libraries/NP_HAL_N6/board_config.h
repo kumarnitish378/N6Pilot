@@ -87,6 +87,27 @@
 #define HAL_N6_CAN_AF      6U
 #endif
 
+// ---- Ethernet: ETH1 RGMII, Realtek RTL8211F at MDIO address 1 ----
+#ifndef HAL_N6_ETH_ENABLED
+#define HAL_N6_ETH_ENABLED HAL_HAVE_NETWORK
+#endif
+#ifndef HAL_N6_ETH_PHY_ADDR
+#define HAL_N6_ETH_PHY_ADDR 1U
+#endif
+// locally administered MAC address; set one per board in hwdef.dat
+#ifndef HAL_N6_ETH_MAC
+#define HAL_N6_ETH_MAC {0x02, 0x4E, 0x36, 0x50, 0x00, 0x01}
+#endif
+// DHCP, or this static address when HAL_N6_ETH_DHCP is 0 (and as fallback after 10 s)
+#ifndef HAL_N6_ETH_DHCP
+#define HAL_N6_ETH_DHCP 1
+#endif
+#ifndef HAL_N6_ETH_IP
+#define HAL_N6_ETH_IP      "192.168.1.60"
+#define HAL_N6_ETH_NETMASK "255.255.255.0"
+#define HAL_N6_ETH_GW      "192.168.1.1"
+#endif
+
 // ---- NPU RAM (AXISRAM3..6, 4 x 448 KiB) and the Neural-ART NPU ----
 #ifndef HAL_N6_NPU_RAM_ENABLED
 #define HAL_N6_NPU_RAM_ENABLED 1

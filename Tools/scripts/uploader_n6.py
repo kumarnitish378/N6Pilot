@@ -20,7 +20,11 @@ is first signed with STM32_SigningTool_CLI (part of STM32CubeProgrammer) in
 NPU weights go to the external NOR flash, through the ST-LINK (SWD) and the
 flash loader that comes with STM32CubeProgrammer. Board in development mode:
 
-  python Tools/scripts/uploader_n6.py --flash-weights build/models/<name>/network_weights.hex
+  python Tools/scripts/uploader_n6.py --flash-weights build/models/<name>/network_weights.hex       --flash-weights build/N6570-DK/bin/persondetect_nor.hex
+
+A Neural-ART build also writes <app>_nor.hex (the network's epoch-controller
+command blobs, too big for the RAM image); program it the same way after each
+rebuild of the model.
 """
 import argparse
 import os
@@ -48,8 +52,9 @@ def run(cmd):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('firmware', nargs='?', help='raw .bin from the build')
-    ap.add_argument('--flash-weights', default=None, metavar='HEX',
-                    help='program NPU weights (.hex from n6_model.py convert) into the NOR flash over ST-LINK')
+    ap.add_argument('--flash-weights', action='append', default=[], metavar='HEX',
+                    help='program a .hex into the NOR flash over ST-LINK: NPU weights (n6_model.py convert) '
+                         'or <app>_nor.hex from the build; may be repeated')
     ap.add_argument('--loader', default=None,
                     help='external flash loader (.stldr); default: MX66UW1G45G_STM32N6570-DK.stldr '
                          'from STM32CubeProgrammer')
@@ -67,8 +72,12 @@ def main():
                                              'MX66UW1G45G_STM32N6570-DK.stldr')
         if not os.path.isfile(loader):
             sys.exit(f'flash loader not found: {loader} (give --loader)')
-        run([prog, '-c', 'port=SWD', 'mode=HOTPLUG', '-el', loader, '-hardRst', '-w', args.flash_weights])
-        print('weights programmed')
+        for hexfile in args.flash_weights:
+            if os.path.getsize(hexfile) == 0:
+                print(f'{hexfile}: empty, skipped')
+                continue
+            run([prog, '-c', 'port=SWD', 'mode=HOTPLUG', '-el', loader, '-hardRst', '-w', hexfile])
+        print('NOR flash programmed')
         if not args.firmware:
             return
 

@@ -127,6 +127,7 @@ class n6(Board):
             cfg.srcnode.find_dir('modules/cmsis-device-n6/Include').abspath(),
         ])
         self.configure_freertos(cfg, env)
+        self.configure_lwip(cfg, env)
         ldscript = cfg.srcnode.find_node('libraries/NP_HAL_N6/hwdef/common/' + hwdef['LDSCRIPT'])
         if ldscript is None:
             cfg.fatal('linker script not found: ' + hwdef['LDSCRIPT'])
@@ -156,6 +157,24 @@ class n6(Board):
             kernel.find_dir('include').abspath(),
             kernel.find_dir(self.FREERTOS_PORT).abspath(),
             cfg.srcnode.find_dir('libraries/NP_HAL_N6').abspath(),     # FreeRTOSConfig.h
+        ])
+
+
+    LWIP_FILES = ['core/' + f for f in (
+        'def.c', 'inet_chksum.c', 'init.c', 'ip.c', 'mem.c', 'memp.c', 'netif.c', 'pbuf.c',
+        'stats.c', 'sys.c', 'tcp.c', 'tcp_in.c', 'tcp_out.c', 'timeouts.c', 'udp.c',
+        'ipv4/acd.c', 'ipv4/dhcp.c', 'ipv4/etharp.c', 'ipv4/icmp.c', 'ipv4/igmp.c', 'ipv4/ip4.c',
+        'ipv4/ip4_addr.c', 'ipv4/ip4_frag.c')] + ['netif/ethernet.c']
+
+    def configure_lwip(self, cfg, env):
+        """lwIP (BSD) from modules/lwip; options in NP_HAL_N6/lwip/lwipopts.h"""
+        lwip = cfg.srcnode.find_dir('modules/lwip/src')
+        if lwip is None or lwip.find_node('core/init.c') is None:
+            cfg.fatal('modules/lwip is missing: git submodule update --init --recursive')
+        env.LWIP_SOURCES = [lwip.find_node(f).abspath() for f in self.LWIP_FILES]
+        env.append_value('INCLUDES', [
+            lwip.find_dir('include').abspath(),
+            cfg.srcnode.find_dir('libraries/NP_HAL_N6/lwip').abspath(),
         ])
 
 

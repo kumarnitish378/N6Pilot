@@ -68,6 +68,29 @@ void NP_HAL::panic(const char *fmt, ...)
 }
 
 extern "C" uint32_t __vectors_start__;    // linker script
+extern "C" uint8_t __nocache_start__[], __nocache_end__[];
+
+/*
+  MPU: everything keeps the default memory map (PRIVDEFENA) except one
+  region over .nocache, normal memory without caching, for DMA descriptors.
+ */
+static void mpu_init()
+{
+    const uint32_t start = uint32_t(reinterpret_cast<uintptr_t>(__nocache_start__));
+    const uint32_t end = uint32_t(reinterpret_cast<uintptr_t>(__nocache_end__));
+    if (end == start) {
+        return;
+    }
+    ARM_MPU_Disable();
+    MPU->MAIR0 = 0x44U;                     // attribute 0: normal, inner/outer non-cacheable
+    MPU->RNR = 0;
+    MPU->RBAR = (start & MPU_RBAR_BASE_Msk) |
+                (1U << MPU_RBAR_AP_Pos) |   // read/write, any privilege
+                MPU_RBAR_XN_Msk;
+    MPU->RLAR = ((end - 1U) & MPU_RLAR_LIMIT_Msk) |
+                (0U << MPU_RLAR_AttrIndx_Pos) | MPU_RLAR_EN_Msk;
+    ARM_MPU_Enable(MPU_CTRL_PRIVDEFENA_Msk);
+}
 
 BootStatus HALN6::boot_status;
 
@@ -101,6 +124,7 @@ void HALN6::system_init()
     boot_status.nor_ok = nor_init();
     boot_status.npu_ok = npu_hw_init();
 
+    mpu_init();
     SCB_EnableICache();
     SCB_EnableDCache();
 }

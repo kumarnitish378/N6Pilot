@@ -5,6 +5,7 @@
 
 #include "n6_regs.h"
 #include "UARTDriver.h"
+#include "Network.h"
 #include <string.h>
 #include <FreeRTOS.h>
 #include <task.h>
@@ -15,6 +16,12 @@ static Console n6_console;
 static Scheduler n6_scheduler;
 static Util n6_util;
 static NP_HAL::GFX2D_Software n6_gfx;
+#if HAL_N6_ETH_ENABLED
+static Network n6_net;
+#define N6_NET &n6_net
+#else
+#define N6_NET nullptr
+#endif
 #if HAL_N6_CAN_ENABLED
 static CANIface n6_can;
 #define N6_CAN &n6_can
@@ -24,7 +31,7 @@ static CANIface n6_can;
 
 HAL_N6::HAL_N6() :
     NP_HAL::HAL(&n6_console, &n6_scheduler, &n6_util,
-                nullptr,        // network: TODO Ethernet + lwIP
+                N6_NET,
                 N6_CAN,
                 &n6_gfx)
 {}
@@ -66,6 +73,9 @@ static void boot_report()
 static void main_thread(void *arg)
 {
     NP_HAL::HAL::Callbacks *callbacks = static_cast<NP_HAL::HAL::Callbacks *>(arg);
+#if HAL_N6_ETH_ENABLED
+    n6_net.start();
+#endif
     callbacks->setup();
     for (;;) {
         callbacks->loop();

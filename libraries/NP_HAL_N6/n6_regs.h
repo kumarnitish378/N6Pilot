@@ -72,6 +72,12 @@ void irq_attach(IRQn_Type irq, IrqHandler fn, void *arg, uint32_t prio);
 void gpio_set_output(GPIO_TypeDef *port, uint32_t pin, bool high);
 void gpio_write(GPIO_TypeDef *port, uint32_t pin, bool high);
 
+// ---- rif.cpp: resource isolation (the firmware runs secure, CID 1) ----
+void rif_master_secure(uint32_t master_index);              // bus master: secure, privileged
+void rif_slave_secure(uint32_t reg, uint32_t bit);          // peripheral registers: secure, privileged
+
+void spin_us(uint32_t us);   // busy-wait (xspi.cpp), usable before the time base
+
 // ---- dma.cpp: GPDMA1 channels (secure, privileged) ----
 DMA_Channel_TypeDef *dma_alloc(IRQn_Type &irq);    // nullptr if none free
 // cache maintenance by address range, whole lines
