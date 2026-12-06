@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "VideoStream.h"
+
+#include <NP_Math/NP_Math.h>
+
+#include <stdlib.h>
+#include <string.h>
+
+const NP_HAL::HAL& hal = NP_HAL::get_HAL();
+
+// camera output = encoder input, RGB888 at the stream size
+static uint8_t frame_buf[VIDEOSTREAM_WIDTH * VIDEOSTREAM_HEIGHT * 3] HAL_EXT_RAM_SECTION NP_ALIGNED(HAL_CACHE_LINE_SIZE);
+static uint8_t encoded[VIDEOSTREAM_MAX_FRAME_BYTES] HAL_EXT_RAM_SECTION NP_ALIGNED(HAL_CACHE_LINE_SIZE);
+
+static_assert(VIDEOSTREAM_WIDTH % 16 == 0 && VIDEOSTREAM_HEIGHT % 16 == 0, "stream size: multiples of 16");
+
+void VideoStream::print_help() const
+{
+    hal.console->printf(
+        "VideoStream options:\n"
+        "  --camera=udp|testpattern|dcmipp  --codec=jpeg|h264  --quality=1..100  --fps=N\n"
+        "  --stream-to=IP:PORT  --max-frames=N\n");
+}
+
+static bool parse_ip_port(const char *s, NP_HAL::UDPSocket::Address &a)
+{
+    char ip[16];
+    const char *colon = strchr(s, ':');
+    const size_t n = colon ? size_t(colon - s) : strlen(s);
+    if (n >= sizeof(ip)) {
+        return false;
+    }
+    memcpy(ip, s, n);
+    ip[n] = '\0';
+    return NP_HAL::UDPSocket::parse_address(ip, colon ? uint16_t(atoi(colon + 1)) : VIDEOSTREAM_PORT, a);
+}
+
+void VideoStream::setup()
+{
+    hal.console->printf("N6Pilot VideoStream on %s\n", HAL_BOARD_NAME);
+    if (hal.util->get_option("help") != nullptr) {
+        print_help();
+        exit(0);
+    }
+
+    const char *opt = hal.util->get_option("camera");
+    const NP_Camera::Type cam_type = opt ? NP_Camera::type_from_name(opt) : NP_Camera::default_type();
+    const NP_HAL::ImageView input = NP_HAL::ImageView::make(frame_buf, VIDEOSTREAM_WIDTH, VIDEOSTREAM_HEIGHT,
+                                                            NP_HAL::PixelFormat::RGB888);
+    if (!camera.init(cam_type, input)) {
+        hal.console->printf("ERROR: camera init failed\n");
+        return;
+    }
+
+    opt = hal.util->get_option("codec");
+    use_h264 = opt != nullptr && strcmp(opt, "h264") == 0;
+    if (use_h264 && !h264.init({VIDEOSTREAM_WIDTH, VIDEOSTREAM_HEIGHT, VIDEOSTREAM_FPS, 2000000, 30})) {
+        hal.console->printf("H.264 encoder not in this build (--enable-venc on the board), using JPEG\n");
+        use_h264 = false;
+    }
+    if (!use_h264) {
+        jpeg.init();
+    }
+    opt = hal.util->get_option("quality");
+    quality = uint8_t(opt ? atoi(opt) : VIDEOSTREAM_JPEG_QUALITY);
+    opt = hal.util->get_option("fps");
+    const uint32_t fps = opt ? uint32_t(atoi(opt)) : VIDEOSTREAM_FPS;
+    frame_interval_us = 1000000U / MAX<uint32_t>(fps, 1U);
+    opt = hal.util->get_option("max-frames");
+    max_frames = opt ? uint32_t(atoi(opt)) : 0;
+
+    NP_HAL::UDPSocket::Address dst;
+    opt = hal.util->get_option("stream-to");
+    if (!parse_ip_port(opt ? opt : VIDEOSTREAM_DEST, dst)) {
+        hal.console->printf("ERROR: bad --stream-to address\n");
+        return;
+    }
+    if (hal.net == nullptr || !rtp.init(hal.net->udp_socket(), dst,
+                                        use_h264 ? NP_RTP::Codec::H264 : NP_RTP::Codec::JPEG)) {
+        hal.console->printf("ERROR: no network socket\n");
+        return;
+    }
+
+    char sdp[320];
+    if (rtp.sdp(sdp, sizeof(sdp), VIDEOSTREAM_WIDTH, VIDEOSTREAM_HEIGHT) > 0) {
+        hal.console->printf("--- SDP (save as stream.sdp, open with ffplay / VLC) ---\n%s---\n", sdp);
+    }
+    hal.console->printf("streaming %ux%u %s (%s) at %u fps from camera=%s\n",
+                        unsigned(VIDEOSTREAM_WIDTH), unsigned(VIDEOSTREAM_HEIGHT),
+                        use_h264 ? "H.264" : "JPEG", use_h264 ? "VENC" : jpeg.backend_name(),
+                        unsigned(fps), camera.name());
+    stats.window_start_ms = NP_HAL::millis();
+    next_frame_us = NP_HAL::micros64();
+    ready = true;
+}
+
+void VideoStream::loop()
+{
+    if (!ready) {
+        hal.scheduler->delay(1000);
+        return;
+    }
+    // frame pacing: the camera may deliver faster than the stream rate
+    const uint64_t now = NP_HAL::micros64();
+    if (now < next_frame_us) {
+        hal.scheduler->delay_microseconds(uint32_t(MIN<uint64_t>(next_frame_us - now, 20000)));
+        return;
+    }
+    next_frame_us = MAX<uint64_t>(next_frame_us + frame_interval_us, now);
+
+    NP_Camera::Frame frame;
+    if (!camera.get_frame(frame, 200)) {
+        return;
+    }
+    const NP_HAL::ImageView img = NP_HAL::ImageView::make(frame_buf, VIDEOSTREAM_WIDTH, VIDEOSTREAM_HEIGHT,
+                                                          NP_HAL::PixelFormat::RGB888);
+    const uint32_t ts = NP_RTP::timestamp_90khz();
+    const uint64_t t0 = NP_HAL::micros64();
+    bool ok;
+    size_t bytes = 0;
+    if (use_h264) {
+        bool key;
+        ok = h264.encode(img, encoded, sizeof(encoded), bytes, key) && rtp.send_h264(encoded, bytes, ts);
+    } else {
+        NP_JPEG::Result res;
+        ok = jpeg.encode(img, quality, encoded, sizeof(encoded), res);
+        bytes = ok ? res.len : 0;
+        ok = ok && rtp.send_jpeg(encoded, res, ts);
+    }
+    const uint64_t t1 = NP_HAL::micros64();
+    camera.release();
+    if (!ok) {
+        hal.console->printf("frame %u: encode/send failed\n", unsigned(frame.frame_id));
+        return;
+    }
+    frames++;
+    update_stats(uint32_t(bytes), t1 - t0);
+    if (max_frames != 0 && frames >= max_frames) {
+        hal.console->printf("done: %u frames, %u packets\n", unsigned(frames), unsigned(rtp.packets()));
+        exit(0);
+    }
+}
+
+void VideoStream::update_stats(uint32_t encoded_bytes, uint64_t encode_us)
+{
+    stats.bytes += encoded_bytes;
+    stats.encode_us += encode_us;
+    if (frames % VIDEOSTREAM_STATS_EVERY != 0) {
+        return;
+    }
+    const uint32_t now = NP_HAL::millis();
+    const float secs = float(MAX<uint32_t>(now - stats.window_start_ms, 1U)) * 0.001f;
+    hal.console->printf("frames=%u fps=%.1f | %.1f KB/frame %.0f kbit/s | encode+send %.2f ms | dropped=%u\n",
+                        unsigned(frames), double(VIDEOSTREAM_STATS_EVERY / secs),
+                        double(stats.bytes / 1024.0f / VIDEOSTREAM_STATS_EVERY),
+                        double(stats.bytes * 8.0f / 1000.0f / secs),
+                        double(stats.encode_us / 1000.0f / VIDEOSTREAM_STATS_EVERY),
+                        unsigned(camera.dropped()));
+    stats = {};
+    stats.window_start_ms = now;
+}
+
+static VideoStream videostream;
+
+NP_HAL_MAIN_CALLBACKS(&videostream);

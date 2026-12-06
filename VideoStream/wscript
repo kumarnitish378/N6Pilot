@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+# encoding: utf-8
+
+
+def build(bld):
+    bld.np_stlib(
+        name='videostream_libs',
+        np_libraries=bld.np_common_libraries() + [
+            'NP_Camera',
+            'NP_FrameLink',
+            'NP_JPEG',
+            'NP_RTP',
+            'NP_VideoEncoder',
+        ],
+    )
+    bld.np_program(
+        program_name='videostream',
+        use='videostream_libs',
+        program_groups=['bin', 'videostream'],
+    )
