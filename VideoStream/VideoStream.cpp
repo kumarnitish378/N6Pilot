@@ -55,7 +55,7 @@ void VideoStream::setup()
     opt = hal.util->get_option("codec");
     use_h264 = opt != nullptr && strcmp(opt, "h264") == 0;
     if (use_h264 && !h264.init({VIDEOSTREAM_WIDTH, VIDEOSTREAM_HEIGHT, VIDEOSTREAM_FPS, 2000000, 30})) {
-        hal.console->printf("H.264 encoder not in this build (--enable-venc on the board), using JPEG\n");
+        hal.console->printf("H.264 encoder not in this build (--enable-venc on the board, --enable-swh264 in SITL), using JPEG\n");
         use_h264 = false;
     }
     if (!use_h264) {
@@ -87,7 +87,7 @@ void VideoStream::setup()
     }
     hal.console->printf("streaming %ux%u %s (%s) at %u fps from camera=%s\n",
                         unsigned(VIDEOSTREAM_WIDTH), unsigned(VIDEOSTREAM_HEIGHT),
-                        use_h264 ? "H.264" : "JPEG", use_h264 ? "VENC" : jpeg.backend_name(),
+                        use_h264 ? "H.264" : "JPEG", use_h264 ? NP_VideoEncoder::backend_name() : jpeg.backend_name(),
                         unsigned(fps), camera.name());
     stats.window_start_ms = NP_HAL::millis();
     next_frame_us = NP_HAL::micros64();

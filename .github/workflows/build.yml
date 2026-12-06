@@ -45,6 +45,19 @@ jobs:
           build/sitl/bin/objectfollow --camera=testpattern --npu=stub
           --display=none --mavlink-to=none --max-frames=30
 
+      - name: SITL H.264 stream (software encoder -> RTP -> decoder)
+        run: |
+          python3 Tools/scripts/get_minih264.py
+          ./waf configure --board sitl --enable-swh264
+          ./waf videostream
+          python3 -m venv /tmp/rtpv
+          /tmp/rtpv/bin/pip install -q numpy opencv-python-headless av
+          /tmp/rtpv/bin/python Tools/vision/rtp_viewer.py --port 5600 --no-window --count 60 --timeout 20 &
+          viewer=$!
+          sleep 3
+          build/sitl/bin/videostream --camera=testpattern --codec=h264 --fps=30 --max-frames=90
+          wait $viewer
+
       - name: SITL build with DroneCAN
         run: |
           ./waf configure --board sitl --enable-dronecan
@@ -125,6 +138,19 @@ jobs:
         run: >
           build/sitl/bin/objectfollow.exe --camera=testpattern --npu=stub
           --display=none --mavlink-to=none --max-frames=30
+
+      - name: SITL H.264 stream (software encoder -> RTP -> decoder)
+        run: |
+          python Tools/scripts/get_minih264.py
+          python waf configure --board sitl --enable-swh264
+          python waf videostream
+          python -m venv rtpv
+          rtpv/Scripts/python -m pip install -q numpy opencv-python-headless av
+          rtpv/Scripts/python Tools/vision/rtp_viewer.py --port 5600 --no-window --count 60 --timeout 20 &
+          viewer=$!
+          sleep 3
+          build/sitl/bin/videostream.exe --camera=testpattern --codec=h264 --fps=30 --max-frames=90
+          wait $viewer
 
       - name: N6570-DK build
         run: |

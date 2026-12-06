@@ -82,6 +82,12 @@ def np_program(bld, program_name, use, program_groups=('bin',), **kw):
             bld.stlib(source=[bld.root.find_node(p) for p in bld.env.VENC_SOURCES],
                       target='venc', name='venc', cflags=['-w', '-std=gnu11', '-include', bld.env.VENC_PREFIX])
         use.append('venc')
+    if bld.env.SWH264_SOURCES:
+        if not bld.get_tgen_by_name_safe('swh264'):
+            # minih264 (CC0): built as is
+            bld.stlib(source=[bld.root.find_node(p) for p in bld.env.SWH264_SOURCES],
+                      target='swh264', name='swh264', cflags=['-w', '-O2'])
+        use.append('swh264')
     bld(features=features,
         source=bld.path.ant_glob('*.cpp'),
         target='#bin/' + program_name,     # '#': relative to build/<board>
@@ -185,6 +191,26 @@ def configure_venc(cfg):
                                       os.path.join(path, 'source', 'h264')])
     cfg.env.VENC_PREFIX = cfg.srcnode.find_node('libraries/NP_HAL_N6/venc_prefix.h').abspath()
     cfg.msg('H.264 encoder', path)
+
+
+# ---------------------------------------------------------------------------
+# H.264 software encoder for SITL: minih264 (CC0), fetched outside the repo
+
+@conf
+def configure_swh264(cfg):
+    if 'NP_SWH264_ENABLED=1' not in cfg.env.DEFINES:
+        return
+    if cfg.env.HAL_LIB != 'NP_HAL_SITL':
+        cfg.fatal('--enable-swh264 is for SITL; the board uses the VENC (--enable-venc)')
+    path = cfg.options.minih264_path or os.path.join(cfg.srcnode.abspath(), 'modules', 'minih264')
+    if not os.path.isfile(os.path.join(path, 'minih264e.h')):
+        cfg.fatal('minih264 not found (%s).\n'
+                  'Run: python Tools/scripts/get_minih264.py, or give --minih264-path=<folder>' % path)
+    cfg.env.SWH264_SOURCES = [cfg.srcnode.find_node('libraries/NP_VideoEncoder/sw/minih264e.c').abspath()]
+    cfg.env.append_value('INCLUDES', [os.path.abspath(path)])
+    # the header's structures depend on these: same values in the library and in N6Pilot
+    cfg.env.append_value('DEFINES', ['H264E_SVC_API=0', 'H264E_MAX_THREADS=0'])
+    cfg.msg('H.264 software encoder', os.path.abspath(path))
 
 
 # ---------------------------------------------------------------------------

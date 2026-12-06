@@ -4,8 +4,8 @@
 
     JPEG    hardware JPEG codec on the STM32N6 (software in SITL), RTP/JPEG
             (RFC 2435): ffplay, VLC, GStreamer or Tools/vision/rtp_viewer.py
-    H.264   VENC on the STM32N6 when built with --enable-venc, RTP/H.264
-            (RFC 6184)
+    H.264   VENC on the STM32N6 when built with --enable-venc, minih264 in
+            SITL with --enable-swh264; RTP/H.264 (RFC 6184)
 
   The camera writes each frame, already scaled to the stream size, into the
   encoder's input buffer (DCMIPP pipe 2 on the board, DMA2D / software
@@ -14,6 +14,7 @@
   SITL:
     ./build/sitl/bin/videostream --camera=testpattern --stream-to=127.0.0.1:5600
     python Tools/vision/rtp_viewer.py --port 5600
+  H.264 in SITL: ./waf configure --board sitl --enable-swh264, then --codec=h264
   Options: --camera=udp|testpattern|dcmipp  --codec=jpeg|h264  --quality=N
            --fps=N  --stream-to=IP:PORT  --max-frames=N
  */

@@ -40,7 +40,7 @@ N6Pilot/
 │   ├── NP_ObjectDetect/     model table, YOLOX / stub decoders, NMS
 │   ├── NP_Tracker/          multi-object tracker (Kalman + IoU), follow controller
 │   ├── NP_JPEG/             JPEG encoder: software and the N6 JPEG codec
-│   ├── NP_VideoEncoder/     H.264 (N6 VENC)
+│   ├── NP_VideoEncoder/     H.264 (N6 VENC; software encoder in SITL)
 │   ├── NP_RTP/              RTP: JPEG (RFC 2435), H.264 (RFC 6184), SDP
 │   ├── NP_SerialManager/    which protocol runs on which serial port
 │   ├── NP_Display/          RGB565 framebuffer + backends: UDP, LTDC
@@ -53,7 +53,7 @@ N6Pilot/
 │   ├── environment_install/ install-prereqs-ubuntu.sh, install-prereqs-windows.ps1
 │   ├── vision/              PC side of SITL: udp_sender, display_viewer, nn_server, check_model
 │   ├── model/               model workflow: train → test → convert → deploy
-│   └── scripts/             get_assets.py, get_venc.py, uploader_n6.py
+│   └── scripts/             get_assets.py, get_venc.py, get_minih264.py, uploader_n6.py
 ├── modules/                 git submodules: waf, CMSIS_6, cmsis-device-n6, FreeRTOS-Kernel, lwip, mavlink, pymavlink, DroneCAN/*
 ├── waf, waf.bat, wscript
 └── COPYING.txt              GPLv3
@@ -111,9 +111,10 @@ Configure options:
 |---|---|
 | `--debug` | `-O0 -g` |
 | `--define NAME=VALUE` | extra define, e.g. `--define NP_NPU_SITL_PORT=5102` |
-| `--enable-X` / `--disable-X` | features: `camera-udp`, `camera-testpattern`, `camera-dcmipp`, `display-udp`, `display-ltdc`, `npu-sitl`, `npu-stub`, `npu-neuralart`, `venc`, `mavlink`, `dronecan` (`./waf --help`) |
+| `--enable-X` / `--disable-X` | features: `camera-udp`, `camera-testpattern`, `camera-dcmipp`, `display-udp`, `display-ltdc`, `npu-sitl`, `npu-stub`, `npu-neuralart`, `venc`, `swh264`, `mavlink`, `dronecan` (`./waf --help`) |
 | `--npu-model`, `--npu-runtime` | network and runtime for `--enable-npu-neuralart` |
 | `--venc-path` | H.264 encoder library for `--enable-venc` (default `modules/VideoEncoder`) |
+| `--minih264-path` | software H.264 encoder for `--enable-swh264`, SITL (default `modules/minih264`) |
 
 Board defaults live in `libraries/NP_HAL_N6/hwdef/<board>/hwdef.dat`. To add a board, add a folder there.
 Board driver settings (pins, PSRAM mode registers, clock option) have defaults in
@@ -197,7 +198,23 @@ python Tools/vision/rtp_viewer.py --port 5600
 It prints an SDP description; save it as `stream.sdp` to play the stream with
 `ffplay -protocol_whitelist file,udp,rtp stream.sdp` or VLC. Options: `--codec=jpeg|h264`,
 `--quality=1..100`, `--fps=N`, `--max-frames=N`. In SITL the JPEG encoder runs in software;
-on the board the JPEG codec does it. H.264 needs the board's VENC:
+on the board the JPEG codec does it.
+
+H.264 in SITL uses minih264, a software encoder (Baseline profile, IDR every 30 frames,
+SPS/PPS before each IDR, like the board's VENC output):
+
+```bash
+python Tools/scripts/get_minih264.py      # minih264 encoder (CC0), into modules/minih264
+./waf configure --board sitl --enable-swh264
+./waf videostream
+build/sitl/bin/videostream --camera=testpattern --codec=h264 --stream-to=127.0.0.1:5600
+python Tools/vision/rtp_viewer.py --port 5600 --save-h264 out/stream.h264
+```
+
+`rtp_viewer.py` takes the H.264 stream apart itself (single NAL units, STAP-A, FU-A),
+reports lost packets and NAL unit counts, and decodes it live when PyAV is installed
+(`pip install av`); otherwise it decodes the saved `.h264` file with OpenCV when it stops.
+On the board the VENC encodes:
 
 ```bash
 python Tools/scripts/get_venc.py          # VeriSilicon H1 encoder library from STM32CubeN6 (BSD-3)
@@ -292,7 +309,7 @@ When a board arrives, each driver is to be brought up one by one.
 | NPU | real model via nn_server.py, stub | Neural-ART, async + interrupt; stub |
 | Display | UDP viewer | LTDC + DMA2D |
 | JPEG | software encoder | JPEG codec + GPDMA |
-| H.264 | – | VENC (`--enable-venc`) |
+| H.264 | software encoder, minih264 (`--enable-swh264`) | VENC (`--enable-venc`) |
 | Ethernet | host sockets | ETH1 RGMII + lwIP |
 | MAVLink | UDP, TCP serial | USART2, UDP |
 | DroneCAN | UDP multicast bus | FDCAN1 |
@@ -309,5 +326,6 @@ that link them.
 
 The H.264 encoder library (VeriSilicon, distributed in STM32CubeN6) is dual-licensed
 GPL-2.0 / BSD-3-Clause; N6Pilot uses it under BSD-3-Clause and fetches it with
-`Tools/scripts/get_venc.py`. The IMX335 register table in `NP_HAL_N6/imx335_regs.h` comes from
+`Tools/scripts/get_venc.py`. The SITL H.264 encoder, minih264, is public domain (CC0 1.0)
+and is fetched with `Tools/scripts/get_minih264.py`. The IMX335 register table in `NP_HAL_N6/imx335_regs.h` comes from
 ST's BSD-3-Clause camera component and keeps its notice.
