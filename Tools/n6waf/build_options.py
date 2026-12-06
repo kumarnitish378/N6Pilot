@@ -27,6 +27,7 @@ BUILD_OPTIONS = [
     Feature('NPU', 'npu-sitl', 'NP_NPU_SITL_ENABLED', 'NPU emulated by Tools/vision/nn_server.py'),
     Feature('NPU', 'npu-stub', 'NP_NPU_STUB_ENABLED', 'Stub NPU (brightest-cell detector, no model)'),
     Feature('NPU', 'npu-neuralart', 'NP_NPU_NEURALART_ENABLED', 'Neural-ART NPU (STM32N6)'),
+    Feature('Video', 'venc', 'NP_VENC_ENABLED', 'H.264 hardware encoder (STM32N6 VENC, needs Tools/scripts/get_venc.py)'),
     Feature('Telemetry', 'mavlink', 'HAL_GCS_ENABLED', 'MAVLink telemetry (heartbeat + detections)'),
     Feature('Telemetry', 'dronecan', 'HAL_ENABLE_DRONECAN_DRIVERS', 'DroneCAN node'),
 ]

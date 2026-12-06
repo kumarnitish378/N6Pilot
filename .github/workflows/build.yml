@@ -55,6 +55,12 @@ jobs:
           ./waf configure --board N6570-DK
           ./waf bin
 
+      - name: N6570-DK build with the H.264 encoder
+        run: |
+          python3 Tools/scripts/get_venc.py
+          ./waf configure --board N6570-DK --enable-venc
+          ./waf videostream
+
       - uses: actions/upload-artifact@v4
         with:
           name: N6570-DK-firmware

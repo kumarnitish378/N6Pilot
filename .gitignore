@@ -7,3 +7,4 @@ models/**/*.tflite
 models/**/*.onnx
 test_images/
 .lock-waf*
+modules/VideoEncoder/

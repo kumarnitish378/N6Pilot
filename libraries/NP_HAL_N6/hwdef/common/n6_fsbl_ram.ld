@@ -146,5 +146,15 @@ SECTIONS
         __ext_ram_end__ = .;
     } > EXTRAM
 
+    /* PSRAM that bus masters own (video encoder buffers): non-cacheable via the MPU */
+    .ext_nocache (NOLOAD) :
+    {
+        . = ALIGN(32);
+        __ext_nocache_start__ = .;
+        *(.ext_nocache .ext_nocache.*)
+        . = ALIGN(32);
+        __ext_nocache_end__ = .;
+    } > EXTRAM
+
     ASSERT(__heap_end__ - __heap_start__ >= 4K, "not enough RAM left for the heap")
 }

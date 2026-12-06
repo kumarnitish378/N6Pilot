@@ -8,8 +8,8 @@
       800 MHz CPU / 1 GHz NPU), NPU RAM power-up, XSPI1 PSRAM and XSPI2 NOR
       flash (memory-mapped), USART1 console, Neural-ART NPU power/cache
       FreeRTOS, USART2 with GPDMA, FDCAN1, ETH1 RGMII + lwIP
-      DCMIPP + CSI-2 camera (IMX335), LTDC display, DMA2D
-    TODO: JPEG, VENC
+      DCMIPP + CSI-2 camera (IMX335), LTDC display, DMA2D,
+      JPEG codec with GPDMA, VENC H.264 (with --enable-venc)
  */
 #pragma once
 

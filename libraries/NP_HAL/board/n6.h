@@ -13,6 +13,8 @@
 #define HAL_EXT_RAM_SECTION     __attribute__((section(".ext_ram")))
 // not cached (MPU region): DMA descriptors and small DMA buffers
 #define HAL_NOCACHE_SECTION     __attribute__((section(".nocache")))
+// not cached, in PSRAM: large buffers only hardware reads/writes (video encoder)
+#define HAL_EXT_NOCACHE_SECTION __attribute__((section(".ext_nocache")))
 
 // Ethernet + lwIP (NP_HAL_N6/eth.cpp, Network.cpp); hwdef.dat: define HAL_HAVE_NETWORK 0 to leave it out
 #ifndef HAL_HAVE_NETWORK

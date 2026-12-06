@@ -64,6 +64,10 @@ def options(opt):
     n.add_option('--npu-runtime', default=None,
                  help='ST Neural-ART runtime folder (holds Npu/ll_aton); '
                       'default: $STEDGEAI_CORE_DIR/Middlewares/ST/AI')
+    v = opt.add_option_group('N6Pilot H.264 encoder (with --enable-venc)')
+    v.add_option('--venc-path', default=None,
+                 help='VeriSilicon H1 encoder library (holds inc/h264encapi.h); '
+                      'default: modules/VideoEncoder, fetched by Tools/scripts/get_venc.py')
     b = opt.add_option_group('N6Pilot build options')
     b.add_option('--upload', action='store_true', default=False,
                  help='load the firmware onto the board after building')
@@ -89,6 +93,7 @@ def configure(cfg):
     build_options.configure(cfg)
     cfg.env.append_value('DEFINES', cfg.options.define)
     cfg.configure_neuralart()
+    cfg.configure_venc()
 
     cfg.generate_mavlink()
     cfg.generate_dronecan(DRONECAN_MESSAGES)

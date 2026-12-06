@@ -76,6 +76,12 @@ def np_program(bld, program_name, use, program_groups=('bin',), **kw):
             bld.stlib(source=[bld.root.find_node(p) for p in bld.env.NPU_SOURCES],
                       target='npu_runtime', name='npu_runtime', cflags=['-w'])
         use.append('npu_runtime')
+    if bld.env.VENC_SOURCES:
+        if not bld.get_tgen_by_name_safe('venc'):
+            # VeriSilicon code: built as is (C11: it defines its own bool)
+            bld.stlib(source=[bld.root.find_node(p) for p in bld.env.VENC_SOURCES],
+                      target='venc', name='venc', cflags=['-w', '-std=gnu11', '-include', bld.env.VENC_PREFIX])
+        use.append('venc')
     bld(features=features,
         source=bld.path.ant_glob('*.cpp'),
         target='#bin/' + program_name,     # '#': relative to build/<board>
@@ -152,6 +158,33 @@ def configure_neuralart(cfg):
         cfg.env.append_value('LDFLAGS', [os.path.join(lib, archives[0])])
     cfg.msg('Neural-ART runtime', rt)
     cfg.msg('Neural-ART network', model)
+
+
+# ---------------------------------------------------------------------------
+# H.264 encoder: VeriSilicon H1 library (BSD-3), fetched outside the repo
+
+@conf
+def configure_venc(cfg):
+    if 'NP_VENC_ENABLED=1' not in cfg.env.DEFINES:
+        return
+    if cfg.env.HAL_LIB != 'NP_HAL_N6':
+        cfg.fatal('--enable-venc needs an STM32N6 board')
+    path = cfg.options.venc_path or os.path.join(cfg.srcnode.abspath(), 'modules', 'VideoEncoder')
+    if not os.path.isfile(os.path.join(path, 'inc', 'h264encapi.h')):
+        cfg.fatal('H.264 encoder library not found (%s).\n'
+                  'Run: python Tools/scripts/get_venc.py, or give --venc-path=<folder>' % path)
+    path = os.path.abspath(path)
+    sources = []
+    for sub in ('common', 'h264'):
+        d = os.path.join(path, 'source', sub)
+        sources += sorted(os.path.join(d, f) for f in os.listdir(d)
+                          if f.endswith('.c'))
+    cfg.env.VENC_SOURCES = sources
+    cfg.env.append_value('INCLUDES', [os.path.join(path, 'inc'),
+                                      os.path.join(path, 'source', 'common'),
+                                      os.path.join(path, 'source', 'h264')])
+    cfg.env.VENC_PREFIX = cfg.srcnode.find_node('libraries/NP_HAL_N6/venc_prefix.h').abspath()
+    cfg.msg('H.264 encoder', path)
 
 
 # ---------------------------------------------------------------------------

@@ -69,26 +69,35 @@ void NP_HAL::panic(const char *fmt, ...)
 
 extern "C" uint32_t __vectors_start__;    // linker script
 extern "C" uint8_t __nocache_start__[], __nocache_end__[];
+extern "C" uint8_t __ext_nocache_start__[], __ext_nocache_end__[];
 
 /*
-  MPU: everything keeps the default memory map (PRIVDEFENA) except one
-  region over .nocache, normal memory without caching, for DMA descriptors.
+  MPU: everything keeps the default memory map (PRIVDEFENA) except the
+  non-cacheable regions (normal memory, no caching):
+    0: .nocache in AXISRAM (DMA descriptors, small DMA buffers)
+    1: .ext_nocache in PSRAM (video encoder reference frames and streams)
  */
-static void mpu_init()
+static void mpu_region(uint32_t n, const uint8_t *start_p, const uint8_t *end_p)
 {
-    const uint32_t start = uint32_t(reinterpret_cast<uintptr_t>(__nocache_start__));
-    const uint32_t end = uint32_t(reinterpret_cast<uintptr_t>(__nocache_end__));
+    const uint32_t start = uint32_t(reinterpret_cast<uintptr_t>(start_p));
+    const uint32_t end = uint32_t(reinterpret_cast<uintptr_t>(end_p));
     if (end == start) {
         return;
     }
-    ARM_MPU_Disable();
-    MPU->MAIR0 = 0x44U;                     // attribute 0: normal, inner/outer non-cacheable
-    MPU->RNR = 0;
+    MPU->RNR = n;
     MPU->RBAR = (start & MPU_RBAR_BASE_Msk) |
                 (1U << MPU_RBAR_AP_Pos) |   // read/write, any privilege
                 MPU_RBAR_XN_Msk;
     MPU->RLAR = ((end - 1U) & MPU_RLAR_LIMIT_Msk) |
                 (0U << MPU_RLAR_AttrIndx_Pos) | MPU_RLAR_EN_Msk;
+}
+
+static void mpu_init()
+{
+    ARM_MPU_Disable();
+    MPU->MAIR0 = 0x44U;                     // attribute 0: normal, inner/outer non-cacheable
+    mpu_region(0, __nocache_start__, __nocache_end__);
+    mpu_region(1, __ext_nocache_start__, __ext_nocache_end__);
     ARM_MPU_Enable(MPU_CTRL_PRIVDEFENA_Msk);
 }
 

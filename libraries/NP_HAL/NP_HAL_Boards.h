@@ -39,6 +39,9 @@
 #define HAL_EXT_RAM_SECTION         // external PSRAM (frame buffers)
 #endif
 
+#ifndef HAL_EXT_NOCACHE_SECTION
+#define HAL_EXT_NOCACHE_SECTION     // external PSRAM, not cached (hardware-owned buffers)
+#endif
 #ifndef HAL_NOCACHE_SECTION
 #define HAL_NOCACHE_SECTION         // memory DMA reads/writes without cache maintenance
 #endif
