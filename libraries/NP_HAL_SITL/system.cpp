@@ -42,6 +42,10 @@ void NP_HAL::panic(const char *fmt, ...)
 
 void Scheduler::delay(uint32_t ms)
 {
+    if (ms == 0) {
+        std::this_thread::yield();
+        return;
+    }
     std::this_thread::sleep_for(std::chrono::milliseconds(ms));
 }
 

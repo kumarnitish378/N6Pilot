@@ -5,6 +5,7 @@
 
 #include "n6_regs.h"
 #include <stdarg.h>
+#include <stdio.h>
 
 using namespace HALN6;
 
@@ -14,18 +15,24 @@ uint32_t SystemCoreClock = 64000000U;
 /*
   Time base: the DWT cycle counter extended to 64 bit. Needs no interrupt and
   no peripheral clock. Must be read at least once per 2^32 cycles (5 s at
-  800 MHz); the main loop does that.
+  800 MHz); the FreeRTOS tick hook does that. Called from any thread or
+  interrupt, so the extension runs with interrupts off.
  */
+static uint32_t cyc_last;
+static uint32_t cyc_high;
+
 static uint64_t cycles64()
 {
-    static uint32_t last;
-    static uint32_t high;
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
     const uint32_t now = DWT->CYCCNT;
-    if (now < last) {
-        high++;
+    if (now < cyc_last) {
+        cyc_high++;
     }
-    last = now;
-    return (uint64_t(high) << 32) | now;
+    cyc_last = now;
+    const uint64_t r = (uint64_t(cyc_high) << 32) | now;
+    __set_PRIMASK(primask);
+    return r;
 }
 
 uint64_t NP_HAL::micros64()
@@ -45,28 +52,18 @@ uint32_t NP_HAL::millis()
 
 void NP_HAL::panic(const char *fmt, ...)
 {
+    __disable_irq();
+    char buf[160];
     va_list ap;
     va_start(ap, fmt);
-    NP_HAL::get_HAL().console->vprintf(fmt, ap);
+    const int n = vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    __disable_irq();
+    if (n > 0) {
+        NP_HAL::get_HAL().console->write(reinterpret_cast<const uint8_t *>(buf),
+                                         size_t(n) < sizeof(buf) ? size_t(n) : sizeof(buf) - 1);
+    }
     for (;;) {
         __BKPT(0);
-    }
-}
-
-void Scheduler::delay(uint32_t ms)
-{
-    const uint64_t end = NP_HAL::micros64() + uint64_t(ms) * 1000U;
-    while (NP_HAL::micros64() < end) {
-        // busy-wait: no interrupt is enabled yet that could end a WFE
-    }
-}
-
-void Scheduler::delay_microseconds(uint32_t us)
-{
-    const uint64_t end = NP_HAL::micros64() + us;
-    while (NP_HAL::micros64() < end) {
     }
 }
 

@@ -17,6 +17,8 @@ class Scheduler : public NP_HAL::Scheduler {
 public:
     void delay(uint32_t ms) override;
     void delay_microseconds(uint32_t us) override;
+    bool thread_create(ThreadFn fn, void *arg, const char *name,
+                       uint32_t stack_bytes, Priority prio) override;
 };
 
 class Util : public NP_HAL::Util {

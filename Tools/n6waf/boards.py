@@ -126,6 +126,7 @@ class n6(Board):
             cfg.srcnode.find_dir('modules/CMSIS_6/CMSIS/Core/Include').abspath(),
             cfg.srcnode.find_dir('modules/cmsis-device-n6/Include').abspath(),
         ])
+        self.configure_freertos(cfg, env)
         ldscript = cfg.srcnode.find_node('libraries/NP_HAL_N6/hwdef/common/' + hwdef['LDSCRIPT'])
         if ldscript is None:
             cfg.fatal('linker script not found: ' + hwdef['LDSCRIPT'])
@@ -139,6 +140,23 @@ class n6(Board):
             '-Wl,-Map,' + cfg.bldnode.make_node(cfg.env.BOARD + '/firmware.map').abspath(),
         ])
         env.N6_LOAD_ADDRESS = hwdef.get('LOAD_ADDRESS', '0x34180400')
+
+
+    FREERTOS_PORT = 'portable/GCC/ARM_CM55_NTZ/non_secure'
+    FREERTOS_FILES = ['tasks.c', 'list.c', 'queue.c', 'event_groups.c', 'stream_buffer.c',
+                      FREERTOS_PORT + '/port.c', FREERTOS_PORT + '/portasm.c']
+
+    def configure_freertos(self, cfg, env):
+        """FreeRTOS kernel (MIT) from modules/FreeRTOS-Kernel; config in NP_HAL_N6/FreeRTOSConfig.h"""
+        kernel = cfg.srcnode.find_dir('modules/FreeRTOS-Kernel')
+        if kernel is None or kernel.find_node('tasks.c') is None:
+            cfg.fatal('modules/FreeRTOS-Kernel is missing: git submodule update --init --recursive')
+        env.FREERTOS_SOURCES = [kernel.find_node(f).abspath() for f in self.FREERTOS_FILES]
+        env.append_value('INCLUDES', [
+            kernel.find_dir('include').abspath(),
+            kernel.find_dir(self.FREERTOS_PORT).abspath(),
+            cfg.srcnode.find_dir('libraries/NP_HAL_N6').abspath(),     # FreeRTOSConfig.h
+        ])
 
 
 def parse_hwdef(cfg, board):

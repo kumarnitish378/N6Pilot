@@ -26,6 +26,12 @@ class Scheduler : public NP_HAL::Scheduler {
 public:
     void delay(uint32_t ms) override;
     void delay_microseconds(uint32_t us) override;
+    bool thread_create(ThreadFn fn, void *arg, const char *name,
+                       uint32_t stack_bytes, Priority prio) override;
+
+    // runs main_fn in the "main" thread and starts FreeRTOS; does not return
+    void start(void (*main_fn)(void *), void *arg) NP_HAL_NORETURN;
+    uint32_t stack_pool_free() const;
 };
 
 class Util : public NP_HAL::Util {

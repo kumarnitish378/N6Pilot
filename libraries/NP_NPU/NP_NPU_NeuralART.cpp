@@ -7,6 +7,19 @@
 
 extern const NP_HAL::HAL& hal;
 
+// the runtime's NPU interrupt handler signals this (ll_aton_osal_user_impl.h)
+static NP_HAL::BinarySemaphore npu_event;
+
+extern "C" void np_na_osal_signal(void)
+{
+    npu_event.signal_ISR();
+}
+
+extern "C" void np_na_osal_wait(void)
+{
+    npu_event.wait_blocking();
+}
+
 static void print_shape(const np_na_buffer &b)
 {
     hal.console->printf("  %s: %lu bytes, shape", b.name, (unsigned long)b.len);
@@ -100,14 +113,16 @@ bool NP_NPU_NeuralART::start(const uint8_t *input)
 
 bool NP_NPU_NeuralART::wait(uint32_t timeout_ms)
 {
+    // the thread sleeps while the NPU runs an epoch; other threads get the CPU
     const uint32_t t0 = NP_HAL::millis();
     while (!_done) {
-        if (NP_HAL::millis() - t0 > timeout_ms) {
+        const uint32_t waited = NP_HAL::millis() - t0;
+        if (waited > timeout_ms || !npu_event.wait(timeout_ms - waited)) {
             hal.console->printf("NPU: inference timeout\n");
             np_na_reset();
             return false;
         }
-        step_until_waiting();
+        step_until_waiting();   // a stale signal only costs one extra step
     }
     np_na_reset();
 

@@ -22,6 +22,18 @@
 #define HAL_N6_SMPS_PIN  4U
 #endif
 
+// ---- threads (FreeRTOS) ----
+// stacks of all threads come from one static pool in AXISRAM1
+#ifndef HAL_N6_THREAD_STACK_POOL
+#define HAL_N6_THREAD_STACK_POOL (96U * 1024U)
+#endif
+#ifndef HAL_N6_MAIN_STACK_SIZE
+#define HAL_N6_MAIN_STACK_SIZE (16U * 1024U)     // setup() / loop()
+#endif
+#ifndef HAL_N6_MAX_THREADS
+#define HAL_N6_MAX_THREADS 16
+#endif
+
 // ---- console UART (ST-LINK virtual COM port) ----
 #ifndef HAL_N6_CONSOLE_ENABLED
 #define HAL_N6_CONSOLE_ENABLED 1

@@ -8,7 +8,9 @@
     2. NPU inference starts (asynchronous)
     3. while the NPU runs, the frame is blitted to the display framebuffer
     4. wait for the NPU, decode + NMS, draw boxes, present
-    5. results go back to the frame sender, to MAVLink and to DroneCAN
+    5. results go back to the frame sender; a summary goes to the telemetry
+       thread, which runs MAVLink and DroneCAN on its own (heartbeats keep
+       going while the main thread waits for the camera or the NPU)
 
   SITL options (./build/sitl/bin/persondetect --help):
     --camera=udp|testpattern   --npu=sitl|stub   --display=udp|none
@@ -35,6 +37,8 @@ public:
 
 private:
     void report(const NP_ObjectDetect::Results &res);
+    static void telemetry_thread(void *arg);
+    void telemetry_update();
     void update_stats();
     void print_help() const;
 
@@ -48,6 +52,15 @@ private:
 #if HAL_ENABLE_DRONECAN_DRIVERS
     NP_DroneCAN dronecan;
 #endif
+
+    // latest detection summary, main thread -> telemetry thread
+    struct Telemetry {
+        bool fresh;
+        uint16_t count;
+        float x0, y0, x1, y1;       // best detection, 0..1 of the image
+    };
+    NP_HAL::Semaphore telem_sem;
+    Telemetry telem;
 
     NP_ObjectDetect::Results results;
     uint8_t results_pkt[NP_ObjectDetect::Results::MAX_ENCODED_SIZE];

@@ -11,6 +11,7 @@ it for the board.
 - **Ubuntu and Windows**, with the same commands on both
 - **Accelerator first**: zero-copy camera → NPU input in NPU SRAM, asynchronous inference,
   2D-accelerator (DMA2D) blits overlapping the NPU, int8-domain thresholding in the decoders
+- **FreeRTOS** on the board, host threads in SITL, behind one thread API
 - **MAVLink** and **DroneCAN**, so a board can sit next to a flight controller as a smart camera
 - **GPLv3**
 
@@ -43,7 +44,7 @@ N6Pilot/
 │   ├── vision/              PC side of SITL: udp_sender, display_viewer, nn_server, check_model
 │   ├── model/               model workflow: train → test → convert → deploy
 │   └── scripts/             get_assets.py, uploader_n6.py
-├── modules/                 git submodules: waf, CMSIS_6, cmsis-device-n6, mavlink, pymavlink, DroneCAN/*
+├── modules/                 git submodules: waf, CMSIS_6, cmsis-device-n6, FreeRTOS-Kernel, mavlink, pymavlink, DroneCAN/*
 ├── waf, waf.bat, wscript
 └── COPYING.txt              GPLv3
 ```
@@ -57,6 +58,10 @@ N6Pilot/
   `hal.gfx->blit_scaled()` and `hal.util->cache_clean()`.
 - Members are written `_like_this`, methods `like_this()`, and classes use `CLASS_NO_COPY`.
 - There are no exceptions and no RTTI. Nothing uses the heap after init: backends are placed in static storage.
+- Threads: `hal.scheduler->thread_create(fn, arg, "name", stack_bytes, Priority::LOW)`; `setup()` and
+  `loop()` run in the `main` thread. Shared data is guarded with `NP_HAL::Semaphore` and
+  `WITH_SEMAPHORE(sem)`; an interrupt handler wakes a thread with `NP_HAL::BinarySemaphore::signal_ISR()`.
+  The board runs FreeRTOS, SITL runs host threads, with the same API.
 - Large buffers go into memory regions by attribute: `HAL_NPU_RAM_SECTION` (NPU SRAM) and
   `HAL_EXT_RAM_SECTION` (PSRAM). Buffers are aligned to `HAL_CACHE_LINE_SIZE`.
 
@@ -109,6 +114,7 @@ npu ram: ok, 1792 KiB
 psram  : ok, 32 MiB, read dummy cycles 6 (6..7 work)
 flash  : ok, octal DTR, read dummy cycles 20
 npu    : ok, 400 MHz
+rtos   : FreeRTOS V11.3.3, 96 KiB for thread stacks
 ```
 
 Memory map on the board:
@@ -198,13 +204,14 @@ ST Edge AI install: `$STEDGEAI_CORE_DIR/Middlewares/ST/AI`, or `--npu-runtime=<d
 | Area | SITL | STM32N6570-DK |
 |---|---|---|
 | Build system, startup, caches, timing | done | done (compiles; boot untested) |
+| Threads, semaphores | host threads | FreeRTOS 11 (Cortex-M55 port, static memory; untested) |
 | Clocks (PLL1, CPU 600 MHz, 800 MHz option) | – | written, untested |
 | NPU RAM (AXISRAM3..6) power-up | – | written, untested |
 | PSRAM (XSPI1, memory-mapped, self-test) | – | written, untested |
 | NOR flash (XSPI2, octal DTR, memory-mapped) | – | written, untested |
 | Console | stdout | USART1 on the ST-LINK COM port, 115200 (written, untested) |
 | Camera | UDP, test pattern | test pattern; DCMIPP TODO |
-| NPU | real model via nn_server.py | Neural-ART backend, async, links with a real network (untested) |
+| NPU | real model via nn_server.py | Neural-ART backend, async; the waiting thread sleeps until the NPU interrupt (untested) |
 | Display | UDP viewer | LTDC TODO; DMA2D TODO (software blit now) |
 | MAVLink | UDP | UART TODO |
 | DroneCAN | compiles | FDCAN TODO |

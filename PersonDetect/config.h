@@ -21,3 +21,11 @@
 #ifndef PERSONDETECT_STATS_EVERY
 #define PERSONDETECT_STATS_EVERY 100
 #endif
+
+// telemetry thread (MAVLink / DroneCAN): update period and stack
+#ifndef PERSONDETECT_TELEM_PERIOD_MS
+#define PERSONDETECT_TELEM_PERIOD_MS 20
+#endif
+#ifndef PERSONDETECT_TELEM_STACK
+#define PERSONDETECT_TELEM_STACK 8192
+#endif

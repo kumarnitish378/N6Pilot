@@ -58,6 +58,11 @@ def np_program(bld, program_name, use, program_groups=('bin',), **kw):
     if bld.env.HAL_LIB == 'NP_HAL_N6':
         features.append('n6_firmware')
     use = Utils.to_list(use)
+    if bld.env.FREERTOS_SOURCES:
+        if not bld.get_tgen_by_name_safe('freertos'):
+            bld.stlib(source=[bld.root.find_node(p) for p in bld.env.FREERTOS_SOURCES],
+                      target='freertos', name='freertos')
+        use.append('freertos')
     if bld.env.NPU_SOURCES:
         if not bld.get_tgen_by_name_safe('npu_runtime'):
             # ST code: built as is, its warnings are not ours to fix
@@ -94,7 +99,7 @@ NPU_RUNTIME_FILES = [
 
 NPU_DEFINES = [
     'LL_ATON_PLATFORM=LL_ATON_PLAT_STM32N6',
-    'LL_ATON_OSAL=LL_ATON_OSAL_BARE_METAL',
+    'LL_ATON_OSAL=LL_ATON_OSAL_USER_IMPL',      # NP_NPU/ll_aton_osal_user_impl.h
     'LL_ATON_RT_MODE=LL_ATON_RT_ASYNC',
     'LL_ATON_SW_FALLBACK',
     'LL_ATON_DBG_BUFFER_INFO_EXCLUDED=1',
@@ -128,7 +133,8 @@ def configure_neuralart(cfg):
     sources.append(os.path.join(model, 'network.c'))
     cfg.env.NPU_SOURCES = sources
     cfg.env.append_value('INCLUDES', [ll, os.path.join(rt, 'Npu', 'Devices', 'STM32N6xx'),
-                                      os.path.join(rt, 'Inc'), model])
+                                      os.path.join(rt, 'Inc'), model,
+                                      cfg.srcnode.find_dir('libraries/NP_NPU').abspath()])
     cfg.env.append_value('DEFINES', NPU_DEFINES)
 
     # software kernels for layers the NPU cannot run (only linked if used)

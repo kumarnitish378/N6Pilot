@@ -5,7 +5,7 @@
 
       extern const NP_HAL::HAL& hal;
       hal.console->printf("...");
-      hal.scheduler->delay(10);
+      hal.scheduler->delay(10);           // sleeps; other threads run
       hal.gfx->blit_scaled(src, dst);     // DMA2D on STM32N6, software on SITL
  */
 #pragma once
@@ -20,6 +20,7 @@
 #include "ImageView.h"
 #include "Console.h"
 #include "Scheduler.h"
+#include "Semaphores.h"
 #include "Util.h"
 #include "Network.h"
 #include "CANIface.h"

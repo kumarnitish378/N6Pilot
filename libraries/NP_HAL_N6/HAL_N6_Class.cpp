@@ -5,6 +5,8 @@
 
 #include "n6_regs.h"
 #include <string.h>
+#include <FreeRTOS.h>
+#include <task.h>
 
 using namespace HALN6;
 
@@ -54,16 +56,24 @@ static void boot_report()
     }
 }
 
+static void main_thread(void *arg)
+{
+    NP_HAL::HAL::Callbacks *callbacks = static_cast<NP_HAL::HAL::Callbacks *>(arg);
+    callbacks->setup();
+    for (;;) {
+        callbacks->loop();
+    }
+}
+
 void HAL_N6::run(int argc, char * const argv[], Callbacks *callbacks) const
 {
     (void)argc;
     (void)argv;
     boot_report();
+    n6_console.printf("rtos   : FreeRTOS %s, %lu KiB for thread stacks\n", tskKERNEL_VERSION_NUMBER,
+                      (unsigned long)(n6_scheduler.stack_pool_free() / 1024U));
     __enable_irq();         // device interrupts stay masked in the NVIC until a driver enables one
-    callbacks->setup();
-    for (;;) {
-        callbacks->loop();
-    }
+    n6_scheduler.start(main_thread, callbacks);     // setup() and loop() run in the "main" thread
 }
 
 static const HAL_N6 hal_n6;

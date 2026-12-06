@@ -71,6 +71,12 @@ void PersonDetect::setup()
 #if HAL_ENABLE_DRONECAN_DRIVERS
     dronecan.init("org.n6pilot.persondetect");
 #endif
+    // from here on only the telemetry thread uses gcs / dronecan
+    if (!hal.scheduler->thread_create(telemetry_thread, this, "telem", PERSONDETECT_TELEM_STACK,
+                                      NP_HAL::Scheduler::Priority::LOW)) {
+        hal.console->printf("ERROR: cannot start the telemetry thread\n");
+        return;
+    }
 
     opt = hal.util->get_option("max-frames");
     max_frames = opt ? uint32_t(atoi(opt)) : 0;
@@ -88,12 +94,6 @@ void PersonDetect::loop()
         hal.scheduler->delay(1000);
         return;
     }
-#if HAL_GCS_ENABLED
-    gcs.update();
-#endif
-#if HAL_ENABLE_DRONECAN_DRIVERS
-    dronecan.update();
-#endif
 
     const uint64_t t0 = NP_HAL::micros64();
     NP_Camera::Frame frame;
@@ -165,18 +165,51 @@ void PersonDetect::report(const NP_ObjectDetect::Results &res)
         }
     }
 
-#if HAL_GCS_ENABLED
-    gcs.send_named_value_int("DET_CNT", res.count);
+    Telemetry t {true, res.count, 0, 0, 0, 0};
     if (res.count > 0) {
         const NP_ObjectDetect::Detection &d = res.det[0];       // highest score
-        gcs.send_tracking_image_status(true, d.x / res.src_width, d.y / res.src_height,
-                                       (d.x + d.w) / res.src_width, (d.y + d.h) / res.src_height);
-    } else {
-        gcs.send_tracking_image_status(false, 0, 0, 0, 0);
+        t.x0 = d.x / res.src_width;
+        t.y0 = d.y / res.src_height;
+        t.x1 = (d.x + d.w) / res.src_width;
+        t.y1 = (d.y + d.h) / res.src_height;
     }
+    WITH_SEMAPHORE(telem_sem);
+    telem = t;
+}
+
+void PersonDetect::telemetry_thread(void *arg)
+{
+    PersonDetect *self = static_cast<PersonDetect *>(arg);
+    for (;;) {
+        self->telemetry_update();
+        hal.scheduler->delay(PERSONDETECT_TELEM_PERIOD_MS);
+    }
+}
+
+// telemetry thread: links to the flight controller, and the latest detections
+void PersonDetect::telemetry_update()
+{
+#if HAL_GCS_ENABLED
+    gcs.update();
 #endif
 #if HAL_ENABLE_DRONECAN_DRIVERS
-    dronecan.send_key_value("DET_CNT", float(res.count));
+    dronecan.update();
+#endif
+    Telemetry t;
+    {
+        WITH_SEMAPHORE(telem_sem);
+        t = telem;
+        telem.fresh = false;
+    }
+    if (!t.fresh) {
+        return;
+    }
+#if HAL_GCS_ENABLED
+    gcs.send_named_value_int("DET_CNT", t.count);
+    gcs.send_tracking_image_status(t.count > 0, t.x0, t.y0, t.x1, t.y1);
+#endif
+#if HAL_ENABLE_DRONECAN_DRIVERS
+    dronecan.send_key_value("DET_CNT", float(t.count));
 #endif
 }
 

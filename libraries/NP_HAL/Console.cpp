@@ -7,6 +7,7 @@ void NP_HAL::Console::vprintf(const char *fmt, va_list ap)
     char buf[256];
     int n = vsnprintf(buf, sizeof(buf), fmt, ap);
     if (n > 0) {
+        WITH_SEMAPHORE(_sem);
         write(reinterpret_cast<const uint8_t *>(buf), size_t(n) < sizeof(buf) ? size_t(n) : sizeof(buf) - 1);
     }
 }
