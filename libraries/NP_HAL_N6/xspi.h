@@ -43,4 +43,15 @@ bool xspi_memory_mapped(XSPI_TypeDef *x, const XspiCmd &rd, const XspiCmd *wr);
 
 void spin_us(uint32_t us);
 
+// High-speed low-voltage I/O option fuses (BSEC OTP word 124). ST's board
+// code clocks the octal memories at 200 MHz only when the fuse for their
+// I/O supply is set, and at 50 MHz otherwise. N6Pilot only reads them:
+// programming a fuse is permanent and left to the user (STM32CubeProgrammer).
+static constexpr uint32_t OTP_HSLV_VDDIO3 = 1UL << 15;     // XSPI2 port: NOR flash
+static constexpr uint32_t OTP_HSLV_VDDIO2 = 1UL << 16;     // XSPI1 port: PSRAM
+// 1: fuse set, 0: not set, -1: could not be read
+int otp_hslv(uint32_t mask);
+// XSPI prescaler to use: `wanted`, slowed to 50 MHz unless the fuse is set
+uint32_t xspi_prescaler_for_io(uint32_t wanted, uint32_t hslv_mask);
+
 } // namespace HALN6

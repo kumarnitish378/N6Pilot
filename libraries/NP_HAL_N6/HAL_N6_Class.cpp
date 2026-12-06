@@ -49,13 +49,15 @@ static void boot_report()
                (unsigned long)(cpu_hz() / 1000000U), (unsigned long)(hclk_hz() / 1000000U));
     con.printf("npu ram: %s\n", boot_status.npu_ram_ok ? "ok, 1792 KiB" : "FAILED");
     if (boot_status.psram_ok) {
-        con.printf("psram  : ok, 32 MiB, read dummy cycles %u (%u..%u work)\n",
-                   psram_read_dcyc_lo(), psram_read_dcyc_lo(), psram_read_dcyc_hi());
+        con.printf("psram  : ok, 32 MiB, %lu MHz, read dummy cycles %u (%u..%u work)\n",
+                   (unsigned long)(psram_clock_hz() / 1000000U), psram_read_dcyc_lo(), psram_read_dcyc_lo(),
+                   psram_read_dcyc_hi());
     } else {
         con.printf("psram  : FAILED: %s\n", psram_error());
     }
     if (boot_status.nor_ok) {
-        con.printf("flash  : ok, octal DTR, read dummy cycles %u\n", nor_read_dcyc());
+        con.printf("flash  : ok, octal DTR, %lu MHz, read dummy cycles %u\n",
+                   (unsigned long)(nor_clock_hz() / 1000000U), nor_read_dcyc());
     } else {
         con.printf("flash  : FAILED: %s\n", nor_error());
     }

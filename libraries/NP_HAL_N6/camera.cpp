@@ -193,19 +193,20 @@ struct Downsize {
     uint32_t hratio, vratio, hdiv, vdiv;
 };
 
-// ratio = 8192 * (in - 1) / (out - 1), at most 65535 (8x); div = 8192 * 1024 / ratio
+// ratio = 8192 * in / out, below 65536 (8x); div = (8192 * 1024 - 1) / ratio,
+// the formulas of ST's camera middleware
 static bool downsize(uint32_t in_w, uint32_t in_h, uint32_t out_w, uint32_t out_h, Downsize &d)
 {
     if (out_w < 2 || out_h < 2 || out_w > in_w || out_h > in_h) {
         return false;
     }
-    d.hratio = 8192U * (in_w - 1U) / (out_w - 1U);
-    d.vratio = 8192U * (in_h - 1U) / (out_h - 1U);
+    d.hratio = 8192U * in_w / out_w;
+    d.vratio = 8192U * in_h / out_h;
     if (d.hratio > 65535U || d.vratio > 65535U) {
         return false;
     }
-    d.hdiv = (8192U * 1024U + d.hratio / 2U) / d.hratio;
-    d.vdiv = (8192U * 1024U + d.vratio / 2U) / d.vratio;
+    d.hdiv = (8192U * 1024U - 1U) / d.hratio;
+    d.vdiv = (8192U * 1024U - 1U) / d.vratio;
     return true;
 }
 
@@ -252,10 +253,10 @@ static bool dcmipp_init()
     }
     // pipe 2: decimate first so the downsizer stays within 8x
     uint32_t dec = 0;
-    while (dec < 3U && (IMX335::WIDTH >> dec) > 8U * cfg.nn_w) {
+    while (dec < 3U && (IMX335::WIDTH >> dec) >= 8U * cfg.nn_w) {
         dec++;
     }
-    while (dec < 3U && (IMX335::HEIGHT >> dec) > 8U * cfg.nn_h) {
+    while (dec < 3U && (IMX335::HEIGHT >> dec) >= 8U * cfg.nn_h) {
         dec++;
     }
     if (!downsize(IMX335::WIDTH >> dec, IMX335::HEIGHT >> dec, cfg.nn_w, cfg.nn_h, ds2)) {
@@ -270,7 +271,10 @@ static bool dcmipp_init()
     d->P1BLCCR = (HAL_N6_CAMERA_BLACK_LEVEL << DCMIPP_P1BLCCR_BLCR_Pos) |
                  (HAL_N6_CAMERA_BLACK_LEVEL << DCMIPP_P1BLCCR_BLCG_Pos) |
                  (HAL_N6_CAMERA_BLACK_LEVEL << DCMIPP_P1BLCCR_BLCB_Pos) | DCMIPP_P1BLCCR_ENABLE;
-    d->P1DMCR = (BAYER_RGGB << DCMIPP_P1DMCR_TYPE_Pos) | DCMIPP_P1DMCR_ENABLE;
+    // demosaic strengths: ST's IMX335 tuning (peak 2, lines 4, edge 6)
+    d->P1DMCR = (BAYER_RGGB << DCMIPP_P1DMCR_TYPE_Pos) | (2U << DCMIPP_P1DMCR_PEAK_Pos) |
+                (4U << DCMIPP_P1DMCR_LINEV_Pos) | (4U << DCMIPP_P1DMCR_LINEH_Pos) |
+                (6U << DCMIPP_P1DMCR_EDGE_Pos) | DCMIPP_P1DMCR_ENABLE;
     d->P1DSRTIOR = (ds1.hratio << DCMIPP_P1DSRTIOR_HRATIO_Pos) | (ds1.vratio << DCMIPP_P1DSRTIOR_VRATIO_Pos);
     d->P1DSSZR = (uint32_t(cfg.disp_w) << DCMIPP_P1DSSZR_HSIZE_Pos) |
                  (uint32_t(cfg.disp_h) << DCMIPP_P1DSSZR_VSIZE_Pos);

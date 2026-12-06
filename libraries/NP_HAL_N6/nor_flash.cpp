@@ -30,9 +30,11 @@ static constexpr uint32_t NOR_BASE = 0x70000000U;
 
 static const char *_nor_error;
 static uint8_t _nor_dcyc;
+static uint32_t _nor_clock_hz;
 
 const char *nor_error() { return _nor_error; }
 uint8_t nor_read_dcyc() { return _nor_dcyc; }
+uint32_t nor_clock_hz() { return _nor_clock_hz; }
 
 static bool fail(const char *why)
 {
@@ -81,7 +83,8 @@ static void pins_init()
 {
     const uint32_t pins[] = { 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11 };
     for (uint32_t p : pins) {
-        gpio_set_af(GPION, p, HAL_N6_NOR_AF, GpioSpeed::VERY_HIGH);
+        // pull-ups on DQS (PN0) and NCS (PN1), as ST's BSP
+        gpio_set_af(GPION, p, HAL_N6_NOR_AF, GpioSpeed::VERY_HIGH, p <= 1U);
     }
 }
 
@@ -105,13 +108,16 @@ bool nor_init()
     RCC->AHB5ENSR = RCC_AHB5ENSR_XSPI2ENS_Msk | RCC_AHB5ENSR_XSPIMENS_Msk;
     (void)RCC->AHB5ENR;
     set_field(RCC->CCIPR6, RCC_CCIPR6_XSPI2SEL_Msk, RCC_CCIPR6_XSPI2SEL_Pos, 0U);   // HCLK
+    RCC->AHB5RSTSR = RCC_AHB5RSTSR_XSPI2RSTS_Msk;          // the boot ROM may have used it
+    (void)RCC->AHB5RSTR;
+    RCC->AHB5RSTCR = RCC_AHB5RSTCR_XSPI2RSTC_Msk;
     XSPIM->CR = 0;          // direct mode
     pins_init();
 
     xspi_setup(XSPI2,
                (1U << XSPI_DCR1_MTYP_Pos) |                                   // Macronix
                ((HAL_N6_NOR_SIZE_LOG2 - 1U) << XSPI_DCR1_DEVSIZE_Pos) |
-               (1U << XSPI_DCR1_CSHT_Pos),                                    // CS high 2 cycles
+               (7U << XSPI_DCR1_CSHT_Pos),                                    // CS high 8 cycles (ST)
                3U,                                                            // 50 MHz for setup
                0U, 0U, true);
 
@@ -136,7 +142,10 @@ bool nor_init()
     }
     spin_us(1000);
 
-    xspi_set_prescaler(XSPI2, HAL_N6_NOR_PRESCALER);
+    // 50 MHz unless the VDDIO3 high-speed I/O fuse is set
+    const uint32_t presc = xspi_prescaler_for_io(HAL_N6_NOR_PRESCALER, OTP_HSLV_VDDIO3);
+    _nor_clock_hz = hclk_hz() / (presc + 1U);
+    xspi_set_prescaler(XSPI2, presc);
 
     // the configured dummy count first, then ST's application value
     const uint8_t tries[] = { uint8_t(HAL_N6_NOR_READ_DCYC), 10U };
@@ -158,6 +167,7 @@ bool nor_init()
 #else
 bool nor_init() { return false; }
 const char *nor_error() { return "disabled"; }
+uint32_t nor_clock_hz() { return 0; }
 uint8_t nor_read_dcyc() { return 0; }
 #endif
 

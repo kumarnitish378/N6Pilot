@@ -136,15 +136,23 @@ bool eth_init(const uint8_t mac[6], void (*cb)(void *), void *arg)
     (void)RCC->AHB5RSTR;
     RCC->AHB5RSTCR = RCC_AHB5RSTCR_ETH1RSTC_Msk;
 
-    // pins (STM32N6570-DK): MDC PD1, MDIO PD12, RGMII on PF/PG, GTX_CLK PF0 (AF12)
-    static const struct { GPIO_TypeDef *port; uint8_t pin; uint8_t af; } pins[] = {
-        {GPIOD, 1, 11}, {GPIOD, 12, 11},
-        {GPIOF, 2, 11}, {GPIOF, 7, 11}, {GPIOF, 8, 11}, {GPIOF, 9, 11}, {GPIOF, 10, 11},
-        {GPIOF, 11, 11}, {GPIOF, 12, 11}, {GPIOF, 13, 11}, {GPIOF, 14, 11}, {GPIOF, 15, 11},
-        {GPIOG, 3, 11}, {GPIOG, 4, 11}, {GPIOF, 0, 12},
+    // pins as ST's STM32N6570-DK Ethernet example: MDC PD1, MDIO PD12, PHY
+    // interrupt PD3, ETH1_CLK PF5, CLK125 PF2, RGMII data/control on PF/PG
+    // (pulled up), GTX_CLK PF0 (AF12)
+    static const struct { GPIO_TypeDef *port; uint8_t pin; uint8_t af; bool pull_up; GpioSpeed speed; } pins[] = {
+        {GPIOD, 1, 11, false, GpioSpeed::VERY_HIGH}, {GPIOD, 12, 11, false, GpioSpeed::VERY_HIGH},
+        {GPIOD, 3, 11, false, GpioSpeed::VERY_HIGH},
+        {GPIOF, 2, 11, true, GpioSpeed::VERY_HIGH}, {GPIOF, 5, 11, true, GpioSpeed::VERY_HIGH},
+        {GPIOF, 7, 11, true, GpioSpeed::VERY_HIGH}, {GPIOF, 8, 11, true, GpioSpeed::VERY_HIGH},
+        {GPIOF, 9, 11, true, GpioSpeed::VERY_HIGH}, {GPIOF, 10, 11, true, GpioSpeed::VERY_HIGH},
+        {GPIOF, 11, 11, true, GpioSpeed::VERY_HIGH}, {GPIOF, 12, 11, true, GpioSpeed::VERY_HIGH},
+        {GPIOF, 13, 11, true, GpioSpeed::VERY_HIGH}, {GPIOF, 14, 11, true, GpioSpeed::VERY_HIGH},
+        {GPIOF, 15, 11, true, GpioSpeed::VERY_HIGH},
+        {GPIOG, 3, 11, true, GpioSpeed::VERY_HIGH}, {GPIOG, 4, 11, true, GpioSpeed::VERY_HIGH},
+        {GPIOF, 0, 12, true, GpioSpeed::MEDIUM},
     };
     for (const auto &p : pins) {
-        gpio_set_af(p.port, p.pin, p.af, GpioSpeed::VERY_HIGH);
+        gpio_set_af(p.port, p.pin, p.af, p.speed, p.pull_up);
     }
 
     // MAC software reset: completes only with the PHY's clocks running

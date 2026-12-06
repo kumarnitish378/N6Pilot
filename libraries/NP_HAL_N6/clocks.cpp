@@ -156,6 +156,15 @@ bool clocks_init()
     RCC->AHB4ENSR = RCC_AHB4ENSR_PWRENS_Msk;     // PWR registers (VOS, VDDIO)
     (void)RCC->AHB4ENR;
 
+#if HAL_N6_VCORE_EXTERNAL
+    // VDDCORE comes from the board's SMPS: internal step-down off (it is on
+    // at reset), as ST's own start-up code for this board does
+    PWR->CR1 &= ~PWR_CR1_SDEN_Msk;
+    if (!wait_bits(PWR->VOSCR, PWR_VOSCR_ACTVOSRDY_Msk, PWR_VOSCR_ACTVOSRDY_Msk)) {
+        return false;
+    }
+#endif
+
     // HSI on, undivided
     RCC->CSR = RCC_CSR_HSIONS_Msk;
     if (!wait_bits(RCC->SR, RCC_SR_HSIRDY_Msk, RCC_SR_HSIRDY_Msk)) {

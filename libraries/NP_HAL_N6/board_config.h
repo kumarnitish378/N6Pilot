@@ -21,6 +21,11 @@
 #define HAL_N6_SMPS_PORT GPIOF
 #define HAL_N6_SMPS_PIN  4U
 #endif
+// 1: VDDCORE from an external regulator (the DK's SMPS), so the internal
+// step-down converter is switched off at boot (ST: PWR_EXTERNAL_SOURCE_SUPPLY)
+#ifndef HAL_N6_VCORE_EXTERNAL
+#define HAL_N6_VCORE_EXTERNAL 1
+#endif
 
 // ---- threads (FreeRTOS) ----
 // stacks of all threads come from one static pool in AXISRAM1
@@ -125,7 +130,10 @@
 #define HAL_N6_PSRAM_SIZE_LOG2 25U          // 32 MiB
 #endif
 // XSPI clock = HCLK / (PRESCALER + 1); 200 MHz / 2 = 100 MHz to start with
-// (ST runs it at 200 MHz with the HSLV fuse set)
+// (ST runs it at 200 MHz with the HSLV fuse set). Used only when the VDDIO2
+// high-speed I/O fuse (OTP 124 bit 16) is set; otherwise the clock is held
+// at 50 MHz, as ST's board code does. The boot report prints the clock used.
+// N6Pilot never programs fuses.
 #ifndef HAL_N6_PSRAM_PRESCALER
 #define HAL_N6_PSRAM_PRESCALER 1U
 #endif
@@ -160,7 +168,7 @@
 #define HAL_N6_NOR_SIZE_LOG2 27U            // 128 MiB
 #endif
 #ifndef HAL_N6_NOR_PRESCALER
-#define HAL_N6_NOR_PRESCALER 1U             // 100 MHz (ST: 200 MHz)
+#define HAL_N6_NOR_PRESCALER 1U             // 100 MHz (ST: 200 MHz); 50 MHz without the VDDIO3 HSLV fuse
 #endif
 // read dummy cycles in octal DTR; the flash is set to 20 (its CR2 default)
 #ifndef HAL_N6_NOR_READ_DCYC

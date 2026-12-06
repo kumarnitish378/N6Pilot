@@ -54,11 +54,13 @@ bool psram_init();           // ends in memory-mapped mode at 0x90000000
 const char *psram_error();   // why psram_init() failed
 uint8_t psram_read_dcyc_lo();  // read dummy cycles that worked: first and last
 uint8_t psram_read_dcyc_hi();
+uint32_t psram_clock_hz();     // XSPI1 clock in use
 
 // ---- nor_flash.cpp ----
 bool nor_init();             // ends in memory-mapped mode at 0x70000000
 const char *nor_error();
 uint8_t nor_read_dcyc();
+uint32_t nor_clock_hz();       // XSPI2 clock in use
 
 // ---- npu_hw.cpp ----
 bool npu_hw_init();          // NPU clocks, reset, bus security, NPU cache

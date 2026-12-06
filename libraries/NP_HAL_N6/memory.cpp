@@ -78,10 +78,12 @@ static constexpr uint8_t CMD_RESET = 0xFF;
 
 static const char *_psram_error;
 static uint8_t _dcyc_lo, _dcyc_hi;
+static uint32_t _clock_hz;
 
 const char *psram_error() { return _psram_error; }
 uint8_t psram_read_dcyc_lo() { return _dcyc_lo; }
 uint8_t psram_read_dcyc_hi() { return _dcyc_hi; }
+uint32_t psram_clock_hz() { return _clock_hz; }
 
 static bool fail(const char *why)
 {
@@ -99,10 +101,10 @@ static void pins_init()
 {
     const uint32_t o_pins[] = { 0, 2, 3, 4 };        // NCS, DQS0, DQS1, CLK
     for (uint32_t p : o_pins) {
-        gpio_set_af(GPIOO, p, HAL_N6_PSRAM_AF, GpioSpeed::VERY_HIGH);
+        gpio_set_af(GPIOO, p, HAL_N6_PSRAM_AF, GpioSpeed::VERY_HIGH, true);     // pull-ups as ST's BSP
     }
     for (uint32_t p = 0; p < 16; p++) {              // DQ0..DQ15
-        gpio_set_af(GPIOP, p, HAL_N6_PSRAM_AF, GpioSpeed::VERY_HIGH);
+        gpio_set_af(GPIOP, p, HAL_N6_PSRAM_AF, GpioSpeed::VERY_HIGH, true);
     }
 }
 
@@ -192,16 +194,23 @@ bool psram_init()
     RCC->AHB5ENSR = RCC_AHB5ENSR_XSPI1ENS_Msk | RCC_AHB5ENSR_XSPIMENS_Msk;
     (void)RCC->AHB5ENR;
     set_field(RCC->CCIPR6, RCC_CCIPR6_XSPI1SEL_Msk, RCC_CCIPR6_XSPI1SEL_Pos, 0U);   // HCLK
+    // controller and I/O manager back to reset state (first XSPI user at boot)
+    RCC->AHB5RSTSR = RCC_AHB5RSTSR_XSPI1RSTS_Msk | RCC_AHB5RSTSR_XSPIMRSTS_Msk;
+    (void)RCC->AHB5RSTR;
+    RCC->AHB5RSTCR = RCC_AHB5RSTCR_XSPI1RSTC_Msk | RCC_AHB5RSTCR_XSPIMRSTC_Msk;
     XSPIM->CR = 0;          // direct mode: XSPI1 on port 1, XSPI2 on port 2
     pins_init();
 
+    // 50 MHz unless the VDDIO2 high-speed I/O fuse is set
+    const uint32_t presc = xspi_prescaler_for_io(HAL_N6_PSRAM_PRESCALER, OTP_HSLV_VDDIO2);
+    _clock_hz = hclk_hz() / (presc + 1U);
     // refresh: release CS at least every 2 us
-    const uint32_t clk_mhz = hclk_hz() / (HAL_N6_PSRAM_PRESCALER + 1U) / 1000000U;
+    const uint32_t clk_mhz = _clock_hz / 1000000U;
     xspi_setup(XSPI1,
                (6U << XSPI_DCR1_MTYP_Pos) |                                   // AP Memory 16-bit
                ((HAL_N6_PSRAM_SIZE_LOG2 - 1U) << XSPI_DCR1_DEVSIZE_Pos) |
                (4U << XSPI_DCR1_CSHT_Pos),                                    // CS high 5 cycles
-               HAL_N6_PSRAM_PRESCALER,
+               presc,
                14U,                                                           // 16 KiB boundary
                2U * clk_mhz - 4U,
                true);
@@ -231,6 +240,7 @@ bool psram_init() { return false; }
 const char *psram_error() { return "disabled"; }
 uint8_t psram_read_dcyc_lo() { return 0; }
 uint8_t psram_read_dcyc_hi() { return 0; }
+uint32_t psram_clock_hz() { return 0; }
 #endif
 
 } // namespace HALN6

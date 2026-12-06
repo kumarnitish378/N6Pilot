@@ -56,6 +56,30 @@ void xspi_set_prescaler(XSPI_TypeDef *x, uint32_t prescaler)
     x->DCR2 = prescaler << XSPI_DCR2_PRESCALER_Pos;
 }
 
+int otp_hslv(uint32_t mask)
+{
+    static constexpr uint32_t WORD = 124U;
+    RCC->APB4ENSR2 = RCC_APB4ENSR2_BSECENS_Msk | RCC_APB4ENSR2_SYSCFGENS_Msk;
+    (void)RCC->APB4ENR2;
+    if ((BSEC->SRLOCKx[WORD / 32U] & (1UL << (WORD % 32U))) == 0U) {
+        // reload the word from the fuses (not a programming operation:
+        // PROG and PPLOCK stay clear)
+        set_field(BSEC->OTPCR, BSEC_OTPCR_PPLOCK_Msk | BSEC_OTPCR_PROG_Msk | BSEC_OTPCR_ADDR_Msk, 0U, WORD);
+        if (!wait_bits(BSEC->OTPSR, BSEC_OTPSR_BUSY_Msk, 0U) ||
+            (BSEC->OTPSR & (BSEC_OTPSR_DISTURBF_Msk | BSEC_OTPSR_DEDF_Msk | BSEC_OTPSR_AMEF_Msk)) != 0U) {
+            return -1;
+        }
+    }
+    return (BSEC->FVRw[WORD] & mask) != 0U ? 1 : 0;
+}
+
+uint32_t xspi_prescaler_for_io(uint32_t wanted, uint32_t hslv_mask)
+{
+    // without the fuse: at most 50 MHz, ST's setting for unfused boards
+    const uint32_t slow = (hclk_hz() + 50000000U - 1U) / 50000000U - 1U;
+    return otp_hslv(hslv_mask) == 1 ? wanted : MAX_U32(wanted, slow);
+}
+
 static bool wait_tc(XSPI_TypeDef *x)
 {
     if (!wait_bits(x->SR, XSPI_SR_TCF, XSPI_SR_TCF)) {

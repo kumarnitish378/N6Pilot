@@ -30,11 +30,20 @@ bool I2CMaster::init(I2C_TypeDef *i2c, const Pins &pins)
     pins.sda_port->OTYPER |= 1UL << pins.sda_pin;
 
     i2c->CR1 = 0;
-    // 100 kHz: prescaled clock ~4 MHz (250 ns), SCLL 5 us, SCLH 4 us
-    const uint32_t presc = MIN_U32((pclk1_hz() + 3999999U) / 4000000U, 16U) - 1U;
-    i2c->TIMINGR = (presc << I2C_TIMINGR_PRESC_Pos) | (0x4U << I2C_TIMINGR_SCLDEL_Pos) |
-                   (0x2U << I2C_TIMINGR_SDADEL_Pos) | (0x0FU << I2C_TIMINGR_SCLH_Pos) |
-                   (0x13U << I2C_TIMINGR_SCLL_Pos);
+    // 100 kHz standard mode (ST's BSP bus speed for the camera), timings
+    // from the prescaled clock actually reached: PCLK1 is 200 MHz on the DK,
+    // beyond what the 4-bit prescaler can bring down to 4 MHz
+    const uint32_t k = pclk1_hz();
+    const uint32_t presc = MIN_U32((k + 3999999U) / 4000000U, 16U) - 1U;
+    const uint32_t f = k / (presc + 1U);                        // prescaled clock, Hz
+    // low 5.4 us + high 4.6 us: a 10 us period before rise times, <= 100 kHz
+    const uint32_t scll = MIN_U32((f / 1000U * 54U + 9999U) / 10000U, 256U) - 1U;
+    const uint32_t sclh = MIN_U32((f / 1000U * 46U + 9999U) / 10000U, 256U) - 1U;
+    const uint32_t scldel = MIN_U32((f + 1999999U) / 2000000U, 16U) - 1U;  // data setup >= 500 ns
+    const uint32_t sdadel = MIN_U32((f + 3999999U) / 4000000U, 15U);       // data hold >= 250 ns
+    i2c->TIMINGR = (presc << I2C_TIMINGR_PRESC_Pos) | (scldel << I2C_TIMINGR_SCLDEL_Pos) |
+                   (sdadel << I2C_TIMINGR_SDADEL_Pos) | (sclh << I2C_TIMINGR_SCLH_Pos) |
+                   (scll << I2C_TIMINGR_SCLL_Pos);
     i2c->CR1 = I2C_CR1_PE;
     return true;
 }
