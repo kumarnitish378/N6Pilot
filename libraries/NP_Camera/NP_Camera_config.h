@@ -13,9 +13,22 @@
 #define NP_CAMERA_TESTPATTERN_ENABLED 1
 #endif
 
-// MIPI CSI-2 sensor through the STM32N6 DCMIPP (not implemented yet)
+// MIPI CSI-2 sensor through the STM32N6 DCMIPP
 #ifndef NP_CAMERA_DCMIPP_ENABLED
+#if CONFIG_HAL_BOARD == HAL_BOARD_N6
+#define NP_CAMERA_DCMIPP_ENABLED 1
+#else
 #define NP_CAMERA_DCMIPP_ENABLED 0
+#endif
+#endif
+// display-path frame size from the DCMIPP (the board LCD)
+#ifndef NP_CAMERA_DCMIPP_WIDTH
+#define NP_CAMERA_DCMIPP_WIDTH 800
+#define NP_CAMERA_DCMIPP_HEIGHT 480
+#endif
+// frames between auto-exposure updates
+#ifndef NP_CAMERA_DCMIPP_AE_EVERY
+#define NP_CAMERA_DCMIPP_AE_EVERY 4
 #endif
 
 #if NP_CAMERA_DCMIPP_ENABLED && CONFIG_HAL_BOARD != HAL_BOARD_N6

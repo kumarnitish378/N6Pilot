@@ -45,6 +45,8 @@ uint32_t pclk1_hz();
 uint32_t pclk2_hz();
 uint32_t pclk5_hz();
 uint32_t npu_hz();
+// ICx divider (1..20) from PLL1, at most max_hz; returns the rate, 0 if PLL1 is off
+uint32_t ic_clock_enable(uint32_t ic, uint32_t max_hz);
 
 // ---- memory.cpp ----
 bool npu_ram_init();

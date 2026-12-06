@@ -9,8 +9,9 @@
 
 extern const NP_HAL::HAL& hal;
 
-bool NP_Display_UDP::init()
+bool NP_Display_UDP::init(const NP_HAL::ImageView &fb)
 {
+    (void)fb;
     char ip[32] = NP_DISPLAY_UDP_HOST;
     uint16_t port = NP_DISPLAY_UDP_PORT;
     const char *opt = hal.util->get_option("display-to");

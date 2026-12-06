@@ -6,6 +6,7 @@
 #include "n6_regs.h"
 #include "UARTDriver.h"
 #include "Network.h"
+#include "GFX2D_DMA2D.h"
 #include <string.h>
 #include <FreeRTOS.h>
 #include <task.h>
@@ -15,7 +16,7 @@ using namespace HALN6;
 static Console n6_console;
 static Scheduler n6_scheduler;
 static Util n6_util;
-static NP_HAL::GFX2D_Software n6_gfx;
+static GFX2D_DMA2D n6_gfx;
 #if HAL_N6_ETH_ENABLED
 static Network n6_net;
 #define N6_NET &n6_net
@@ -73,6 +74,7 @@ static void boot_report()
 static void main_thread(void *arg)
 {
     NP_HAL::HAL::Callbacks *callbacks = static_cast<NP_HAL::HAL::Callbacks *>(arg);
+    n6_gfx.init();
 #if HAL_N6_ETH_ENABLED
     n6_net.start();
 #endif

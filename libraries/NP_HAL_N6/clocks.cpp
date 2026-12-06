@@ -65,6 +65,8 @@ static uint32_t _cpu_hz = HSI_HZ;
 static uint32_t _bus_hz = HSI_HZ;
 static uint32_t _npu_hz = HSI_HZ;
 
+static bool _pll1_on;
+
 uint32_t cpu_hz() { return _cpu_hz; }
 uint32_t npu_hz() { return _npu_hz; }
 
@@ -195,7 +197,19 @@ bool clocks_init()
     _npu_hz = NPU_HZ;
     (void)NPURAM_HZ;
     SystemCoreClock = _cpu_hz;
+    _pll1_on = true;
     return true;
+}
+
+uint32_t ic_clock_enable(uint32_t ic, uint32_t max_hz)
+{
+    if (!_pll1_on || ic < 1U || ic > 20U || max_hz == 0U) {
+        return 0;
+    }
+    const uint32_t div = MIN_U32(MAX_U32((PLL1.hz() + max_hz - 1U) / max_hz, 1U), 256U);
+    volatile uint32_t *cfgr = &RCC->IC1CFGR + (ic - 1U);
+    ic_config(*cfgr, 1UL << (RCC_DIVENSR_IC1ENS_Pos + ic - 1U), IC_PLL1, div);
+    return PLL1.hz() / div;
 }
 
 } // namespace HALN6

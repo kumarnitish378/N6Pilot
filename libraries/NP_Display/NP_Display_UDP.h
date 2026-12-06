@@ -11,7 +11,7 @@
 
 class NP_Display_UDP : public NP_Display_Backend {
 public:
-    bool init() override;
+    bool init(const NP_HAL::ImageView &fb) override;
     const char *name() const override { return "udp"; }
     void present(const NP_HAL::ImageView &fb, uint32_t frame_id) override;
 

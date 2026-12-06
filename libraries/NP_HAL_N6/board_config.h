@@ -173,3 +173,54 @@
 #ifndef HAL_N6_NOR_AF
 #define HAL_N6_NOR_AF 9U
 #endif
+
+// ---- LCD: RK050HR18 800x480 RGB panel on LTDC (STM32N6570-DK) ----
+// 23 data lines (B0 not wired), AF14; DE not used (HV sync mode)
+#ifndef HAL_N6_LCD_ENABLED
+#define HAL_N6_LCD_ENABLED 1
+#endif
+#ifndef HAL_N6_LCD_PINS
+#define HAL_N6_LCD_PINS                                                         \
+    { GPIOA, 0 }, { GPIOA, 1 }, { GPIOA, 2 }, { GPIOA, 7 }, { GPIOA, 8 },       \
+    { GPIOA, 15 }, { GPIOB, 2 }, { GPIOB, 4 }, { GPIOB, 11 }, { GPIOB, 12 },    \
+    { GPIOB, 13 }, { GPIOB, 14 }, { GPIOB, 15 }, { GPIOD, 8 }, { GPIOD, 9 },    \
+    { GPIOD, 15 }, { GPIOE, 11 }, { GPIOG, 0 }, { GPIOG, 1 }, { GPIOG, 6 },     \
+    { GPIOG, 8 }, { GPIOG, 11 }, { GPIOG, 12 }, { GPIOH, 3 }, { GPIOH, 4 },     \
+    { GPIOH, 6 }
+#define HAL_N6_LCD_AF 14U
+// panel enable PG13, on/off PQ3, backlight PQ6, reset PE1 (all high = on)
+#define HAL_N6_LCD_CTRL_PINS { GPIOE, 1 }, { GPIOG, 13 }, { GPIOQ, 3 }, { GPIOQ, 6 }
+#endif
+#ifndef HAL_N6_LCD_WIDTH
+#define HAL_N6_LCD_WIDTH  800U
+#define HAL_N6_LCD_HEIGHT 480U
+#define HAL_N6_LCD_HSYNC  4U
+#define HAL_N6_LCD_HBP    4U
+#define HAL_N6_LCD_HFP    4U
+#define HAL_N6_LCD_VSYNC  4U
+#define HAL_N6_LCD_VBP    4U
+#define HAL_N6_LCD_VFP    4U
+#define HAL_N6_LCD_PCLK_HZ 25000000U
+#endif
+
+// ---- camera: IMX335 module on the CSI-2 connector (MB1854) ----
+// I2C1 SCL PH9, SDA PC1 (AF4); module 2.8 V enable PC8, reset PD2 (active low)
+#ifndef HAL_N6_CAMERA_ENABLED
+#define HAL_N6_CAMERA_ENABLED 1
+#endif
+#ifndef HAL_N6_CAMERA_I2C
+#define HAL_N6_CAMERA_I2C       I2C1
+#define HAL_N6_CAMERA_I2C_PINS  { GPIOH, 9, GPIOC, 1, 4 }
+#define HAL_N6_CAMERA_EN_PORT   GPIOC
+#define HAL_N6_CAMERA_EN_PIN    8U
+#define HAL_N6_CAMERA_RST_PORT  GPIOD
+#define HAL_N6_CAMERA_RST_PIN   2U
+#endif
+// DCMIPP writes RGB888 as B,G,R unless red and blue are swapped; the NN wants R,G,B
+#ifndef HAL_N6_CAMERA_NN_SWAP_RB
+#define HAL_N6_CAMERA_NN_SWAP_RB 1
+#endif
+// raw black level of the sensor, 8-bit scale (IMX335: 50 at 10 bit)
+#ifndef HAL_N6_CAMERA_BLACK_LEVEL
+#define HAL_N6_CAMERA_BLACK_LEVEL 12U
+#endif

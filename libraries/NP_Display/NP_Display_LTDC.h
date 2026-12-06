@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
-  STM32N6570-DK LCD (800x480 RGB) through LTDC. NOT IMPLEMENTED YET.
+  STM32N6570-DK LCD (800x480 RGB) through the LTDC. UNTESTED on hardware.
 
-  Plan: LTDC layer 1 RGB565 scanning a PSRAM framebuffer; double buffered,
-  present() swaps the layer address at the next vertical blank (shadow
-  reload) so drawing never tears. The camera/NPU pipeline is unaffected.
+  LTDC layer 1 scans an RGB565 framebuffer in PSRAM. Double buffered: the
+  frontend draws into one buffer while the LTDC shows the other; present()
+  swaps them at the next vertical blank, so drawing never tears.
  */
 #pragma once
 
@@ -14,9 +14,11 @@
 
 class NP_Display_LTDC : public NP_Display_Backend {
 public:
-    bool init() override;
+    bool init(const NP_HAL::ImageView &fb) override;
     const char *name() const override { return "ltdc"; }
     void present(const NP_HAL::ImageView &fb, uint32_t frame_id) override;
+    bool double_buffered() const override { return true; }
+    void wait_ready() override;
 };
 
 #endif

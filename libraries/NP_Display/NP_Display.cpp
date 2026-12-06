@@ -11,8 +11,9 @@ extern const NP_HAL::HAL& hal;
 
 NP_Display *NP_Display::_singleton;
 
-// RGB565 framebuffer; external PSRAM on the STM32N6 (750 KB)
-static uint8_t framebuffer[NP_Display::WIDTH * NP_Display::HEIGHT * 2] HAL_EXT_RAM_SECTION NP_ALIGNED(HAL_CACHE_LINE_SIZE);
+// RGB565 framebuffers; external PSRAM on the STM32N6 (750 KB each). The
+// second one is only used by double-buffered backends (LTDC).
+static uint8_t framebuffer[2][NP_Display::WIDTH * NP_Display::HEIGHT * 2] HAL_EXT_RAM_SECTION NP_ALIGNED(HAL_CACHE_LINE_SIZE);
 
 NP_Display::NP_Display()
 {
@@ -70,18 +71,19 @@ bool NP_Display::init(Type type)
         hal.console->printf("Display: backend %u not in this build\n", unsigned(type));
         return false;
     }
-    if (!_backend->init()) {
+    _fb = NP_HAL::ImageView::make(framebuffer[0], WIDTH, HEIGHT, NP_HAL::PixelFormat::RGB565);
+    if (!_backend->init(_fb)) {
         hal.console->printf("Display: %s init failed\n", _backend->name());
         _backend = nullptr;
         return false;
     }
-    _fb = NP_HAL::ImageView::make(framebuffer, WIDTH, HEIGHT, NP_HAL::PixelFormat::RGB565);
     return true;
 }
 
 void NP_Display::draw_image(const NP_HAL::ImageView &img)
 {
     if (_backend != nullptr) {
+        _backend->wait_ready();         // the back buffer may still be on screen
         hal.gfx->blit_scaled(img, _fb);
     }
 }
@@ -106,6 +108,9 @@ void NP_Display::present(uint32_t frame_id)
     // LTDC / DMA read the framebuffer from memory
     hal.util->cache_clean(_fb.data, _fb.size_bytes());
     _backend->present(_fb, frame_id);
+    if (_backend->double_buffered()) {
+        _fb.data = _fb.data == framebuffer[0] ? framebuffer[1] : framebuffer[0];
+    }
 }
 
 const char *NP_Display::name() const
