@@ -50,10 +50,47 @@ private:
     uint8_t _used;
 };
 
+bool net_init();     // Winsock start-up on Windows
+
+/*
+  Serial port as a TCP server: --serialN=tcp:PORT (default SERIAL1 tcp:5762,
+  SERIAL2 tcp:5763). One client at a time, e.g.
+  mavproxy.py --master=tcp:127.0.0.1:5762. Bytes written with no client
+  connected are dropped, like a UART with nothing on the wire.
+ */
+class UARTDriver : public NP_HAL::UARTDriver {
+public:
+    explicit UARTDriver(uint8_t index) : _index(index) {}
+    bool begin(uint32_t baud) override;
+    bool is_open() const override { return _open; }
+    uint32_t available() override;
+    uint32_t read(uint8_t *buf, uint32_t len) override;
+    bool wait_data(uint32_t timeout_ms) override;
+    uint32_t txspace() override;
+    uint32_t write(const uint8_t *buf, uint32_t len) override;
+    const char *name() const override { return _name; }
+
+private:
+    static void rx_thread(void *arg);
+    void rx_loop();
+
+    static constexpr uint32_t RX_SIZE = 8192;
+    uint8_t _index;
+    bool _open;
+    char _name[24];
+    intptr_t _listen_fd = -1;
+    volatile intptr_t _client_fd = -1;
+    uint8_t _rx_buf[RX_SIZE];
+    uint32_t _rx_head, _rx_tail;
+    NP_HAL::Semaphore _sem;
+    NP_HAL::BinarySemaphore _rx_event;
+};
+
 class HAL_SITL : public NP_HAL::HAL {
 public:
     HAL_SITL();
     void run(int argc, char * const argv[], Callbacks *callbacks) const override;
+    NP_HAL::UARTDriver *serial(uint8_t index) const override;
 };
 
 } // namespace HALSITL

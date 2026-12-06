@@ -28,6 +28,27 @@ void gpio_set_af(GPIO_TypeDef *port, uint32_t pin, uint32_t af, GpioSpeed speed,
     set_field(port->MODER, 3UL << two, two, 2U);        // alternate function
 }
 
+static void gpio_clock(GPIO_TypeDef *port)
+{
+    const uint32_t index = (uint32_t(reinterpret_cast<uintptr_t>(port)) - GPIOA_BASE) / 0x400U;
+    RCC->AHB4ENSR = 1UL << index;
+    (void)RCC->AHB4ENR;
+}
+
+void gpio_write(GPIO_TypeDef *port, uint32_t pin, bool high)
+{
+    port->BSRR = high ? (1UL << pin) : (1UL << (pin + 16U));
+}
+
+void gpio_set_output(GPIO_TypeDef *port, uint32_t pin, bool high)
+{
+    gpio_clock(port);
+    gpio_write(port, pin, high);
+    const uint32_t two = pin * 2U;
+    port->OTYPER &= ~(1UL << pin);
+    set_field(port->MODER, 3UL << two, two, 1U);
+}
+
 #if HAL_N6_CONSOLE_ENABLED
 static bool _uart_ready;
 

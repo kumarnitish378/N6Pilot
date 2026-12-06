@@ -19,6 +19,7 @@
 #include "system.h"
 #include "ImageView.h"
 #include "Console.h"
+#include "UARTDriver.h"
 #include "Scheduler.h"
 #include "Semaphores.h"
 #include "Util.h"

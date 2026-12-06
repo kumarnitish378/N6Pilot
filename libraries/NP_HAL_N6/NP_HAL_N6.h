@@ -45,6 +45,7 @@ class HAL_N6 : public NP_HAL::HAL {
 public:
     HAL_N6();
     void run(int argc, char * const argv[], Callbacks *callbacks) const override;
+    NP_HAL::UARTDriver *serial(uint8_t index) const override;
 };
 
 // called from Reset_Handler before C++ constructors

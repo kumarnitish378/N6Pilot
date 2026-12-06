@@ -50,6 +50,31 @@
 #define HAL_N6_CONSOLE_AF      7U
 #endif
 
+// ---- serial ports (DMA driven), hal.serial(1..) ----
+// SERIAL1: USART2 on the Arduino connector, TX PD5 (D1), RX PF6 (D0), AF7.
+// Telemetry to the flight controller by default (NP_SerialManager).
+#ifndef HAL_N6_SERIAL1_ENABLED
+#define HAL_N6_SERIAL1_ENABLED 1
+#endif
+#ifndef HAL_N6_SERIAL1_UART
+#define HAL_N6_SERIAL1_UART      USART2
+#define HAL_N6_SERIAL1_IRQ       USART2_IRQn
+#define HAL_N6_SERIAL1_ENR       APB1ENSR1
+#define HAL_N6_SERIAL1_ENBIT     RCC_APB1ENSR1_USART2ENS_Msk
+#define HAL_N6_SERIAL1_KERNEL_HZ pclk1_hz           // USART2SEL reset value: PCLK1
+#define HAL_N6_SERIAL1_REQ_RX    109U               // GPDMA1 request USART2_RX
+#define HAL_N6_SERIAL1_REQ_TX    110U
+#define HAL_N6_SERIAL1_TX_PORT   GPIOD
+#define HAL_N6_SERIAL1_TX_PIN    5U
+#define HAL_N6_SERIAL1_RX_PORT   GPIOF
+#define HAL_N6_SERIAL1_RX_PIN    6U
+#define HAL_N6_SERIAL1_AF        7U
+#endif
+// SERIAL2: none on the DK by default; define all HAL_N6_SERIAL2_* in hwdef.dat
+#ifndef HAL_N6_SERIAL2_ENABLED
+#define HAL_N6_SERIAL2_ENABLED 0
+#endif
+
 // ---- NPU RAM (AXISRAM3..6, 4 x 448 KiB) and the Neural-ART NPU ----
 #ifndef HAL_N6_NPU_RAM_ENABLED
 #define HAL_N6_NPU_RAM_ENABLED 1

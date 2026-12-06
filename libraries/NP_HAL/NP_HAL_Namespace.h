@@ -4,6 +4,7 @@
 namespace NP_HAL {
     class HAL;
     class Console;
+    class UARTDriver;
     class Scheduler;
     class Util;
     class Network;

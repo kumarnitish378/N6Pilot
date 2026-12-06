@@ -9,6 +9,9 @@
 #if CONFIG_HAL_BOARD == HAL_BOARD_N6
 
 #include <stm32n6xx.h>
+#include "n6_regs.h"
+
+#define ARRAY_SIZE_LOCAL(a) (sizeof(a) / sizeof((a)[0]))
 
 extern "C" {
 
@@ -24,6 +27,7 @@ extern void (*__init_array_end)(void);
 int main(int argc, char * const argv[]);
 void Reset_Handler(void);
 void Default_Handler(void);
+void Irq_Dispatch(void);
 void HardFault_Handler(void);
 
 }
@@ -96,7 +100,40 @@ WEAK_HANDLER(NPU3_IRQHandler);
 WEAK_HANDLER(CACHEAXI_IRQHandler);
 }
 
-// Core exceptions + device interrupts (all go to Default_Handler until a driver claims one)
+// ---- run-time interrupt dispatch ----
+namespace {
+struct IrqSlot {
+    HALN6::IrqHandler fn;
+    void *arg;
+};
+}
+static IrqSlot irq_slots[LTDC_UP_ERR_IRQn + 1];
+
+extern "C" void Irq_Dispatch(void)
+{
+    const uint32_t n = (__get_IPSR() & 0x1FFU) - 16U;
+    if (n < ARRAY_SIZE_LOCAL(irq_slots) && irq_slots[n].fn != nullptr) {
+        irq_slots[n].fn(irq_slots[n].arg);
+        return;
+    }
+    Default_Handler();
+}
+
+void HALN6::irq_attach(IRQn_Type irq, IrqHandler fn, void *arg, uint32_t prio)
+{
+    if (int32_t(irq) < 0 || uint32_t(irq) >= ARRAY_SIZE_LOCAL(irq_slots)) {
+        return;     // core exceptions have fixed handlers
+    }
+    NVIC_DisableIRQ(irq);
+    irq_slots[irq].arg = arg;
+    irq_slots[irq].fn = fn;
+    __DSB();
+    NVIC_SetPriority(irq, prio);
+    NVIC_ClearPendingIRQ(irq);
+    NVIC_EnableIRQ(irq);
+}
+
+// Core exceptions + device interrupts (device interrupts go through Irq_Dispatch)
 typedef void (*vector_t)(void);
 constexpr uint32_t NUM_DEVICE_IRQS = LTDC_UP_ERR_IRQn + 1;     // 195 on STM32N657
 
@@ -122,7 +159,7 @@ static constexpr VectorTable make_vector_table()
     v.core[13] = PendSV_Handler;
     v.core[14] = SysTick_Handler;
     for (uint32_t i = 0; i < NUM_DEVICE_IRQS; i++) {
-        v.irq[i] = Default_Handler;
+        v.irq[i] = Irq_Dispatch;
     }
     v.irq[NPU0_IRQn] = NPU0_IRQHandler;
     v.irq[NPU1_IRQn] = NPU1_IRQHandler;

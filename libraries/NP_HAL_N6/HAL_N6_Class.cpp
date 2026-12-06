@@ -4,6 +4,7 @@
 #if CONFIG_HAL_BOARD == HAL_BOARD_N6
 
 #include "n6_regs.h"
+#include "UARTDriver.h"
 #include <string.h>
 #include <FreeRTOS.h>
 #include <task.h>
@@ -74,6 +75,11 @@ void HAL_N6::run(int argc, char * const argv[], Callbacks *callbacks) const
                       (unsigned long)(n6_scheduler.stack_pool_free() / 1024U));
     __enable_irq();         // device interrupts stay masked in the NVIC until a driver enables one
     n6_scheduler.start(main_thread, callbacks);     // setup() and loop() run in the "main" thread
+}
+
+NP_HAL::UARTDriver *HAL_N6::serial(uint8_t index) const
+{
+    return serial_port(index);
 }
 
 static const HAL_N6 hal_n6;

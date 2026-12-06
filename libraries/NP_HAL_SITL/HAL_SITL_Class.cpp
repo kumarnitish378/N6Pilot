@@ -30,6 +30,18 @@ void HAL_SITL::run(int argc, char * const argv[], Callbacks *callbacks) const
     }
 }
 
+static UARTDriver sitl_serial1(1);
+static UARTDriver sitl_serial2(2);
+
+NP_HAL::UARTDriver *HAL_SITL::serial(uint8_t index) const
+{
+    switch (index) {
+    case 1: return &sitl_serial1;
+    case 2: return &sitl_serial2;
+    default: return nullptr;
+    }
+}
+
 static const HAL_SITL hal_sitl;
 
 const NP_HAL::HAL& NP_HAL::get_HAL()

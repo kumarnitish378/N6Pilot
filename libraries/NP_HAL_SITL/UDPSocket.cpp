@@ -31,7 +31,7 @@ typedef int sock_t;
 
 using namespace HALSITL;
 
-static bool net_init()
+bool HALSITL::net_init()
 {
 #ifdef _WIN32
     static bool done;

@@ -73,6 +73,16 @@ uint32_t hclk_hz()
     return _bus_hz >> ((RCC->CFGR2 & RCC_CFGR2_HPRE_Msk) >> RCC_CFGR2_HPRE_Pos);
 }
 
+uint32_t pclk1_hz()
+{
+    return hclk_hz() >> ((RCC->CFGR2 & RCC_CFGR2_PPRE1_Msk) >> RCC_CFGR2_PPRE1_Pos);
+}
+
+uint32_t pclk5_hz()
+{
+    return hclk_hz() >> ((RCC->CFGR2 & RCC_CFGR2_PPRE5_Msk) >> RCC_CFGR2_PPRE5_Pos);
+}
+
 uint32_t pclk2_hz()
 {
     return hclk_hz() >> ((RCC->CFGR2 & RCC_CFGR2_PPRE2_Msk) >> RCC_CFGR2_PPRE2_Pos);

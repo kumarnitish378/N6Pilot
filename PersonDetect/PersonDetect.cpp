@@ -65,6 +65,7 @@ void PersonDetect::setup()
         hal.console->printf("ERROR: display init failed\n");
         return;
     }
+    serial_manager.init();
 #if HAL_GCS_ENABLED
     gcs.init();
 #endif

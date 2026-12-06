@@ -29,6 +29,8 @@ static inline void set_field(volatile uint32_t &reg, uint32_t mask, uint32_t pos
     reg = (reg & ~mask) | ((value << pos) & mask);
 }
 
+static inline uint32_t MIN_U32(uint32_t a, uint32_t b) { return a < b ? a : b; }
+
 enum class GpioSpeed : uint32_t { LOW = 0, MEDIUM = 1, HIGH = 2, VERY_HIGH = 3 };
 
 // Turns on the port clock and sets one pin to an alternate function, push-pull.
@@ -38,7 +40,9 @@ void gpio_set_af(GPIO_TypeDef *port, uint32_t pin, uint32_t af, GpioSpeed speed,
 bool clocks_init();          // PLL1 -> CPU / bus clocks; false: still on HSI
 uint32_t cpu_hz();
 uint32_t hclk_hz();
+uint32_t pclk1_hz();
 uint32_t pclk2_hz();
+uint32_t pclk5_hz();
 uint32_t npu_hz();
 
 // ---- memory.cpp ----
@@ -55,6 +59,23 @@ uint8_t nor_read_dcyc();
 
 // ---- npu_hw.cpp ----
 bool npu_hw_init();          // NPU clocks, reset, bus security, NPU cache
+
+// ---- startup.cpp: device interrupts ----
+// Every device vector (except the NPU's) goes through one dispatcher; a driver
+// attaches its handler at run time. prio: NVIC priority, >= 5 if the handler
+// uses FreeRTOS (FreeRTOSConfig.h).
+typedef void (*IrqHandler)(void *arg);
+void irq_attach(IRQn_Type irq, IrqHandler fn, void *arg, uint32_t prio);
+
+// output pin, push-pull, initial level
+void gpio_set_output(GPIO_TypeDef *port, uint32_t pin, bool high);
+void gpio_write(GPIO_TypeDef *port, uint32_t pin, bool high);
+
+// ---- dma.cpp: GPDMA1 channels (secure, privileged) ----
+DMA_Channel_TypeDef *dma_alloc(IRQn_Type &irq);    // nullptr if none free
+// cache maintenance by address range, whole lines
+void dcache_clean(const void *addr, size_t len);
+void dcache_invalidate(const void *addr, size_t len);
 
 // ---- uart.cpp ----
 bool console_uart_init();

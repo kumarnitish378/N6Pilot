@@ -23,6 +23,7 @@ COMMON_LIBRARIES = [
     'NP_HAL',
     'NP_Common',
     'NP_Math',
+    'NP_SerialManager',
     'GCS_MAVLink',
     'NP_DroneCAN',
 ]

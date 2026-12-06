@@ -27,6 +27,7 @@
 #include <NP_NPU/NP_NPU.h>
 #include <NP_ObjectDetect/NP_ObjectDetect.h>
 #include <GCS_MAVLink/GCS.h>
+#include <NP_SerialManager/NP_SerialManager.h>
 
 #include "config.h"
 
@@ -46,6 +47,7 @@ private:
     NP_NPU npu;
     NP_Display display;
     NP_ObjectDetect detector;
+    NP_SerialManager serial_manager;
 #if HAL_GCS_ENABLED
     GCS gcs;
 #endif

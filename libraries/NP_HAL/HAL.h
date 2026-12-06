@@ -22,6 +22,10 @@ public:
 
     virtual void run(int argc, char * const argv[], Callbacks *callbacks) const = 0;
 
+    // serial ports 1..MAX_SERIALS-1; nullptr if the board has none at that index
+    static constexpr uint8_t MAX_SERIALS = 6;
+    virtual UARTDriver *serial(uint8_t index) const { (void)index; return nullptr; }
+
     Console   *console;
     Scheduler *scheduler;
     Util      *util;
