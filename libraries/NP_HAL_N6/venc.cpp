@@ -89,7 +89,7 @@ EWLHwConfig_t EWLReadAsicConfig(void)
     EWLHwConfig_t c;
     memset(&c, 0, sizeof(c));
     const uint32_t v = *venc_reg(63U * 4U);             // synthesis configuration
-    c.maxEncodedWidth = v & ((1U << 11) - 1U);
+    c.maxEncodedWidth = v & ((1U << 12) - 1U);        // 12 bits, as in ST's EWL
     c.h264Enabled = (v >> 27) & 1U;
     c.vp8Enabled = (v >> 26) & 1U;
     c.jpegEnabled = (v >> 25) & 1U;
@@ -193,7 +193,11 @@ void EWLDCacheRangeRefresh(const void *instance, EWLLinearMem_t *info)
 void EWLWriteReg(const void *inst, u32 offset, u32 val)
 {
     (void)inst;
+#ifdef VENC_HOST_TEST
+    venc_host_write(offset, val);       // Tools/tests/venc_host: register model
+#else
     *venc_reg(offset) = val;
+#endif
 }
 
 u32 EWLReadReg(const void *inst, u32 offset)
@@ -227,15 +231,20 @@ void EWLDisableHW(const void *inst, u32 offset, u32 val)
     EWLWriteReg(inst, offset, val);
 }
 
-// polled: the library reads and clears the status bits itself
+// polled. On completion the interrupt line and slice-ready bits are cleared
+// here; the other status bits stay for the library to read (it clears them
+// all when it starts the next frame).
 i32 EWLWaitHwRdy(const void *inst, u32 *slicesReady)
 {
+    const bool w1c = (EWLReadReg(inst, 0x4A0U) & HWCFGIrqClearSupport) != 0U;
     const uint32_t start = NP_HAL::millis();
     for (;;) {
         const uint32_t status = EWLReadReg(inst, 4U);
         if ((status & ASIC_STATUS_ALL) != 0U) {
+            const uint32_t clear = ASIC_STATUS_SLICE_READY | ASIC_IRQ_LINE;
+            EWLWriteReg(inst, 4U, w1c ? clear : (status & ~clear));
             if (slicesReady != nullptr) {
-                *slicesReady = 0;
+                *slicesReady = (EWLReadReg(inst, 21U * 4U) >> 16) & 0xFFU;
             }
             return EWL_HW_WAIT_OK;
         }
@@ -309,6 +318,13 @@ static H264EncPictureType input_type;
 
 static void hw_power_up()
 {
+    // APB5 bus clock: ST's VENC driver turns it on explicitly (an erratum)
+    RCC->BUSENSR = RCC_BUSENSR_APB5ENS_Msk;
+    (void)RCC->BUSENR;
+    // VENCRAM belongs to the encoder, not to the system (SYSCFG VENCRAMCR = 0)
+    RCC->APB4ENSR2 = RCC_APB4ENSR2_SYSCFGENS_Msk;
+    (void)RCC->APB4ENR2;
+    SYSCFG->VENCRAMCR &= ~SYSCFG_VENCRAMCR_VENCRAM_EN_Msk;
     RCC->MEMENSR = RCC_MEMENSR_VENCRAMENS_Msk;
     RCC->APB5ENSR = RCC_APB5ENSR_VENCENS_Msk;
     (void)RCC->APB5ENR;
@@ -359,7 +375,9 @@ bool venc_init(const VencConfig &cfg)
     H264EncConfig ec;
     memset(&ec, 0, sizeof(ec));
     ec.streamType = H264ENC_BYTE_STREAM;
-    ec.viewMode = H264ENC_BASE_VIEW_SINGLE_BUFFER;
+    // reference and reconstructed frames in separate buffers: ST's frame-mode
+    // setting (single buffer is what it uses with the camera line handshake)
+    ec.viewMode = H264ENC_BASE_VIEW_DOUBLE_BUFFER;
     ec.level = level_for(cfg.width, cfg.height, cfg.fps);
     ec.width = cfg.width;
     ec.height = cfg.height;

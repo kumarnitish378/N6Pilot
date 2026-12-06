@@ -222,6 +222,11 @@ python Tools/scripts/get_venc.py          # VeriSilicon H1 encoder library from 
 ./waf videostream
 ```
 
+Without a board, `python Tools/tests/venc_host/run.py` runs the VENC driver and the encoder
+library on the PC against a model of the VENC registers. It checks the configuration the
+library accepts, the SPS/PPS, the buffer addresses given to the hardware, IDR spacing,
+status handling and the time-out. The pictures themselves need the board.
+
 ### Links
 
 | Link | SITL | Board |

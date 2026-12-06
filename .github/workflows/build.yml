@@ -74,6 +74,9 @@ jobs:
           ./waf configure --board N6570-DK --enable-venc
           ./waf videostream
 
+      - name: H.264 driver host test (VENC driver + encoder library, register model)
+        run: python3 Tools/tests/venc_host/run.py
+
       - uses: actions/upload-artifact@v4
         with:
           name: N6570-DK-firmware
