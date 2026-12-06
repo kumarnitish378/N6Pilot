@@ -14,12 +14,18 @@ using namespace HALN6;
 static Console n6_console;
 static Scheduler n6_scheduler;
 static Util n6_util;
-static NP_HAL::GFX2D_Software n6_gfx;     // TODO: DMA2D backend
+static NP_HAL::GFX2D_Software n6_gfx;
+#if HAL_N6_CAN_ENABLED
+static CANIface n6_can;
+#define N6_CAN &n6_can
+#else
+#define N6_CAN nullptr
+#endif     // TODO: DMA2D backend
 
 HAL_N6::HAL_N6() :
     NP_HAL::HAL(&n6_console, &n6_scheduler, &n6_util,
                 nullptr,        // network: TODO Ethernet + lwIP
-                nullptr,        // CAN: TODO FDCAN
+                N6_CAN,
                 &n6_gfx)
 {}
 

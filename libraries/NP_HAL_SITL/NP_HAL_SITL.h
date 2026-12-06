@@ -86,6 +86,18 @@ private:
     NP_HAL::BinarySemaphore _rx_event;
 };
 
+class CANIface : public NP_HAL::CANIface {
+public:
+    bool init(uint32_t bitrate) override;
+    bool send(const NP_HAL_CANFrame &frame) override;
+    bool receive(NP_HAL_CANFrame &frame, uint32_t timeout_us) override;
+private:
+    bool send_raw(const uint8_t *pkt, size_t len);
+    intptr_t _rx_fd = -1;
+    intptr_t _tx_fd = -1;
+    uint16_t _own_port;
+};
+
 class HAL_SITL : public NP_HAL::HAL {
 public:
     HAL_SITL();

@@ -12,6 +12,9 @@
 #pragma once
 
 #include <NP_HAL/NP_HAL.h>
+#if CONFIG_HAL_BOARD == HAL_BOARD_N6
+#include "board_config.h"
+#endif
 
 #if CONFIG_HAL_BOARD == HAL_BOARD_N6
 
@@ -40,6 +43,24 @@ public:
     void cache_invalidate(void *addr, size_t len) override;
     void get_unique_id(uint8_t id[16]) const override;
 };
+
+#if HAL_N6_CAN_ENABLED
+class CANIface : public NP_HAL::CANIface {
+public:
+    bool init(uint32_t bitrate) override;
+    bool send(const NP_HAL_CANFrame &frame) override;
+    bool receive(NP_HAL_CANFrame &frame, uint32_t timeout_us) override;
+private:
+    static void irq(void *arg);
+    static constexpr uint32_t RX_RING = 64;
+    bool _open;
+    NP_HAL_CANFrame _rx[RX_RING];
+    volatile uint32_t _rx_head, _rx_tail;
+    uint32_t _rx_overflow;
+    NP_HAL::BinarySemaphore _rx_event;
+    NP_HAL::Semaphore _tx_sem;
+};
+#endif
 
 class HAL_N6 : public NP_HAL::HAL {
 public:

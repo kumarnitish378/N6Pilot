@@ -13,10 +13,11 @@ static Scheduler sitl_scheduler;
 static Util sitl_util;
 static Network sitl_network;
 static NP_HAL::GFX2D_Software sitl_gfx;
+static CANIface sitl_can;
 
 HAL_SITL::HAL_SITL() :
     NP_HAL::HAL(&sitl_console, &sitl_scheduler, &sitl_util, &sitl_network,
-                nullptr,        // CAN: TODO SITL CAN transport
+                &sitl_can,      // UDP multicast, pydronecan "mcast"
                 &sitl_gfx)
 {}
 

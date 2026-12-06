@@ -30,6 +30,7 @@ static inline void set_field(volatile uint32_t &reg, uint32_t mask, uint32_t pos
 }
 
 static inline uint32_t MIN_U32(uint32_t a, uint32_t b) { return a < b ? a : b; }
+static inline uint32_t MAX_U32(uint32_t a, uint32_t b) { return a > b ? a : b; }
 
 enum class GpioSpeed : uint32_t { LOW = 0, MEDIUM = 1, HIGH = 2, VERY_HIGH = 3 };
 

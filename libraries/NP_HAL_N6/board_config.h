@@ -75,6 +75,18 @@
 #define HAL_N6_SERIAL2_ENABLED 0
 #endif
 
+// ---- CAN: FDCAN1, RX PD0, TX PH2, AF6 (needs an external transceiver on the DK) ----
+#ifndef HAL_N6_CAN_ENABLED
+#define HAL_N6_CAN_ENABLED 1
+#endif
+#ifndef HAL_N6_CAN_RX_PORT
+#define HAL_N6_CAN_RX_PORT GPIOD
+#define HAL_N6_CAN_RX_PIN  0U
+#define HAL_N6_CAN_TX_PORT GPIOH
+#define HAL_N6_CAN_TX_PIN  2U
+#define HAL_N6_CAN_AF      6U
+#endif
+
 // ---- NPU RAM (AXISRAM3..6, 4 x 448 KiB) and the Neural-ART NPU ----
 #ifndef HAL_N6_NPU_RAM_ENABLED
 #define HAL_N6_NPU_RAM_ENABLED 1
