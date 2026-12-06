@@ -232,3 +232,23 @@
 #ifndef HAL_N6_CAMERA_BLACK_LEVEL
 #define HAL_N6_CAMERA_BLACK_LEVEL 12U
 #endif
+
+// ---- microSD card: SDMMC2, 4-bit bus, AF11 (STM32N6570-DK, as ST's board code) ----
+// CK PC2, CMD PC3, D0 PC4, D1 PC5, D2 PC0, D3 PE4 (VDDIO5); card detect PN12, low = card in
+#ifndef HAL_N6_SDCARD_ENABLED
+#define HAL_N6_SDCARD_ENABLED 1
+#endif
+#ifndef HAL_N6_SDCARD_PINS
+#define HAL_N6_SDCARD_PINS     { GPIOC, 2 }, { GPIOC, 3 }, { GPIOC, 4 }, { GPIOC, 5 }, { GPIOC, 0 }, { GPIOE, 4 }
+#define HAL_N6_SDCARD_AF 11U
+#define HAL_N6_SDCARD_DETECT_PORT GPION        // undefine for a slot without a switch
+#define HAL_N6_SDCARD_DETECT_PIN  12U
+#endif
+// 1 or 4 data lines (ST's example uses 1; the slot has all 4)
+#ifndef HAL_N6_SDCARD_BUS_WIDTH
+#define HAL_N6_SDCARD_BUS_WIDTH 4U
+#endif
+// card clock after identification (default speed: at most 25 MHz)
+#ifndef HAL_N6_SDCARD_CLOCK_HZ
+#define HAL_N6_SDCARD_CLOCK_HZ 25000000U
+#endif

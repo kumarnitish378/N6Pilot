@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "NP_HAL_SITL.h"
+#include "SDCard.h"
 
 #if CONFIG_HAL_BOARD == HAL_BOARD_SITL
 
@@ -14,11 +15,13 @@ static Util sitl_util;
 static Network sitl_network;
 static NP_HAL::GFX2D_Software sitl_gfx;
 static CANIface sitl_can;
+static SDCard sitl_sdcard;
 
 HAL_SITL::HAL_SITL() :
     NP_HAL::HAL(&sitl_console, &sitl_scheduler, &sitl_util, &sitl_network,
                 &sitl_can,      // UDP multicast, pydronecan "mcast"
-                &sitl_gfx)
+                &sitl_gfx,
+                &sitl_sdcard)   // --sd-image=FILE
 {}
 
 void HAL_SITL::run(int argc, char * const argv[], Callbacks *callbacks) const

@@ -11,6 +11,7 @@ namespace NP_HAL {
     class UDPSocket;
     class CANIface;
     class GFX2D;
+    class BlockDevice;
     struct ImageView;
 
     // implemented by each HAL

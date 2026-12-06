@@ -8,6 +8,7 @@ def build(bld):
         np_libraries=bld.np_common_libraries() + [
             'NP_Camera',
             'NP_FrameLink',
+            'NP_Filesystem',
             'NP_JPEG',
             'NP_RTP',
             'NP_VideoEncoder',

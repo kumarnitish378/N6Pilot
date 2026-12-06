@@ -6,13 +6,14 @@
 class NP_HAL::HAL {
 public:
     HAL(Console *_console, Scheduler *_scheduler, Util *_util,
-        Network *_net, CANIface *_can, GFX2D *_gfx) :
+        Network *_net, CANIface *_can, GFX2D *_gfx, BlockDevice *_sdcard = nullptr) :
         console(_console),
         scheduler(_scheduler),
         util(_util),
         net(_net),
         can(_can),
-        gfx(_gfx)
+        gfx(_gfx),
+        sdcard(_sdcard)
     {}
 
     struct Callbacks {
@@ -32,4 +33,5 @@ public:
     Network   *net;     // nullptr if the board has no network
     CANIface  *can;     // nullptr if the board has no CAN
     GFX2D     *gfx;
+    BlockDevice *sdcard;  // nullptr if the board has no SD card slot; use NP_Filesystem
 };

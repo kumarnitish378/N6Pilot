@@ -26,4 +26,5 @@
 #include "Network.h"
 #include "CANIface.h"
 #include "GFX2D.h"
+#include "BlockDevice.h"
 #include "HAL.h"

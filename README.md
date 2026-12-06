@@ -16,6 +16,7 @@ it for the board.
 - **MAVLink** (serial and UDP) and **DroneCAN** (FDCAN), so a board can sit next to a flight
   controller as a smart camera, or guide it (ObjectFollow)
 - **Ethernet** (RGMII, lwIP) and **RTP video** (JPEG, H.264)
+- **SD card**: FAT / exFAT files (FatFs) on the microSD slot, a folder or disk image in SITL
 - **GPLv3**
 
 > Status: every application runs in SITL on a PC (detection with a real ST Model Zoo
@@ -32,7 +33,7 @@ N6Pilot/
 ├── ObjectFollow/            app: detect → track → guide a multicopter after one object
 ├── VideoStream/             app: camera → JPEG / H.264 → RTP over UDP
 ├── libraries/
-│   ├── NP_HAL/              hardware abstraction: Console, Scheduler, Util, Network, CANIface, GFX2D
+│   ├── NP_HAL/              hardware abstraction: Console, Scheduler, Util, Network, CANIface, GFX2D, BlockDevice
 │   ├── NP_HAL_SITL/         HAL for the PC (Windows / Linux)
 │   ├── NP_HAL_N6/           HAL for STM32N6: startup, linker scripts, hwdef/<board>/hwdef.dat
 │   ├── NP_Camera/           frontend + backends: UDP, TestPattern, DCMIPP
@@ -42,6 +43,7 @@ N6Pilot/
 │   ├── NP_JPEG/             JPEG encoder: software and the N6 JPEG codec
 │   ├── NP_VideoEncoder/     H.264 (N6 VENC; software encoder in SITL)
 │   ├── NP_RTP/              RTP: JPEG (RFC 2435), H.264 (RFC 6184), SDP
+│   ├── NP_Filesystem/       files on the SD card (FatFs in fatfs/; a host folder in SITL)
 │   ├── NP_SerialManager/    which protocol runs on which serial port
 │   ├── NP_Display/          RGB565 framebuffer + backends: UDP, LTDC
 │   ├── NP_FrameLink/        images / tensors over UDP
@@ -197,7 +199,8 @@ python Tools/vision/rtp_viewer.py --port 5600
 
 It prints an SDP description; save it as `stream.sdp` to play the stream with
 `ffplay -protocol_whitelist file,udp,rtp stream.sdp` or VLC. Options: `--codec=jpeg|h264`,
-`--quality=1..100` (JPEG), `--bitrate=KBIT_S` and `--gop=N` (H.264), `--fps=N`, `--max-frames=N`. In SITL the JPEG encoder runs in software;
+`--quality=1..100` (JPEG), `--bitrate=KBIT_S` and `--gop=N` (H.264), `--fps=N`, `--max-frames=N`,
+`--record=/video.h264` (also write the stream to the SD card: raw H.264, or JPEG frames for `.mjpeg`). In SITL the JPEG encoder runs in software;
 on the board the JPEG codec does it.
 
 H.264 in SITL uses minih264, a software encoder (Baseline profile, IDR every 30 frames,
@@ -227,6 +230,24 @@ library on the PC against a model of the VENC registers. It checks the configura
 library accepts, the SPS/PPS, the buffer addresses given to the hardware, IDR spacing,
 status handling and the time-out. The pictures themselves need the board.
 
+### SD card
+
+Applications use files through `NP_Filesystem` (open / read / write / seek, folders,
+`write_file()` that replaces a file all at once, free space). On the board it is FatFs on
+the microSD card: SDMMC2, 4-bit bus at 25 MHz, the internal DMA, FAT12/16/32 and exFAT.
+In SITL the "card" is a folder, `./sdcard` or `--sd-dir=PATH`, or a disk image that goes
+through the same FatFs code as the board:
+
+```bash
+build/sitl/bin/sdtest                                   # folder ./sdcard
+build/sitl/bin/sdtest --sd-image=sd.img                 # new 64 MiB image, formatted
+build/sitl/bin/sdtest --sd-image=sd.img --sd-image-mb=300 --sd-format=exfat
+```
+
+`sdtest` (`Tools/tests/sdcard`) writes, reads back and removes files in `/n6test` and prints
+`SDTEST PASS`; `./waf sdtest --upload` runs it on the board. N6Pilot never formats a card on
+its own (except a new SITL image); `NP_Filesystem::format()` does it when asked.
+
 ### Links
 
 | Link | SITL | Board |
@@ -235,6 +256,7 @@ status handling and the time-out. The pictures themselves need the board.
 | SERIAL1 (MAVLink by default) | TCP 5762 | USART2, Arduino D0/D1, GPDMA |
 | UDP (MAVLink, video, frames) | host sockets | ETH1 RGMII + RTL8211F PHY, lwIP, DHCP (static fallback in `board_config.h`) |
 | CAN (DroneCAN) | UDP multicast bus, `--can-bus=N` | FDCAN1, 1 Mbit/s (a CAN transceiver is needed) |
+| SD card | folder (`--sd-dir`) or image (`--sd-image`) | microSD slot, SDMMC2, 4-bit, internal DMA |
 
 Serial ports take a protocol and a baud rate: `--define NP_SERIAL1_PROTOCOL=NP_SERIALMANAGER_PROTOCOL_MAVLINK`
 and `--define NP_SERIAL1_BAUD=921600` at configure time, or `--serial1-protocol=mavlink` and
@@ -262,6 +284,7 @@ camera ──(DCMIPP pipe 2: scale + RGB888)──► NPU input (NPU SRAM, cache
 | VENC | H.264 through the VeriSilicon H1 library | `venc.cpp`, `NP_VideoEncoder` |
 | GPDMA | JPEG FIFOs, USART2 TX/RX | `dma.cpp` |
 | ETH1 | Ethernet with its own DMA | `eth.cpp`, `Network.cpp` |
+| SDMMC2 | microSD card, internal DMA, interrupt on completion | `sdcard.cpp`, `NP_Filesystem` |
 
 ## Models: train → test → deploy
 
@@ -316,6 +339,7 @@ When a board arrives, each driver is to be brought up one by one.
 | JPEG | software encoder | JPEG codec + GPDMA |
 | H.264 | software encoder, minih264 (`--enable-swh264`) | VENC (`--enable-venc`) |
 | Ethernet | host sockets | ETH1 RGMII + lwIP |
+| SD card, files | folder or FAT / exFAT image (FatFs) | SDMMC2 + IDMA, FatFs |
 | MAVLink | UDP, TCP serial | USART2, UDP |
 | DroneCAN | UDP multicast bus | FDCAN1 |
 | Tracking, following | done | builds |
@@ -332,5 +356,6 @@ that link them.
 The H.264 encoder library (VeriSilicon, distributed in STM32CubeN6) is dual-licensed
 GPL-2.0 / BSD-3-Clause; N6Pilot uses it under BSD-3-Clause and fetches it with
 `Tools/scripts/get_venc.py`. The SITL H.264 encoder, minih264, is public domain (CC0 1.0)
-and is fetched with `Tools/scripts/get_minih264.py`. The IMX335 register table in `NP_HAL_N6/imx335_regs.h` comes from
+and is fetched with `Tools/scripts/get_minih264.py`. FatFs (`libraries/NP_Filesystem/fatfs`,
+by ChaN) is under its own BSD-style license, which is compatible with the GPL. The IMX335 register table in `NP_HAL_N6/imx335_regs.h` comes from
 ST's BSD-3-Clause camera component and keeps its notice.

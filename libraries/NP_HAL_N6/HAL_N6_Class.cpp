@@ -7,6 +7,7 @@
 #include "UARTDriver.h"
 #include "Network.h"
 #include "GFX2D_DMA2D.h"
+#include "sdcard.h"
 #include <string.h>
 #include <FreeRTOS.h>
 #include <task.h>
@@ -28,13 +29,20 @@ static CANIface n6_can;
 #define N6_CAN &n6_can
 #else
 #define N6_CAN nullptr
-#endif     // TODO: DMA2D backend
+#endif
+#if HAL_N6_SDCARD_ENABLED
+static SDCard n6_sdcard;
+#define N6_SDCARD &n6_sdcard
+#else
+#define N6_SDCARD nullptr
+#endif
 
 HAL_N6::HAL_N6() :
     NP_HAL::HAL(&n6_console, &n6_scheduler, &n6_util,
                 N6_NET,
                 N6_CAN,
-                &n6_gfx)
+                &n6_gfx,
+                N6_SDCARD)
 {}
 
 extern "C" uint8_t __ext_ram_start__, __ext_ram_end__;      // linker script

@@ -45,6 +45,13 @@ jobs:
           build/sitl/bin/objectfollow --camera=testpattern --npu=stub
           --display=none --mavlink-to=none --max-frames=30
 
+      - name: SITL SD card test (folder, then FAT32 and exFAT images through FatFs)
+        run: |
+          build/sitl/bin/sdtest --sd-dir=/tmp/sdcard
+          build/sitl/bin/sdtest --sd-image=/tmp/fat32.img --sd-image-mb=300 --sd-format=fat32
+          build/sitl/bin/sdtest --sd-image=/tmp/exfat.img --sd-image-mb=300 --sd-format=exfat
+          build/sitl/bin/sdtest --sd-image=/tmp/fat32.img
+
       - name: SITL H.264 stream (software encoder -> RTP -> decoder)
         run: |
           python3 Tools/scripts/get_minih264.py
@@ -141,6 +148,13 @@ jobs:
         run: >
           build/sitl/bin/objectfollow.exe --camera=testpattern --npu=stub
           --display=none --mavlink-to=none --max-frames=30
+
+      - name: SITL SD card test (folder, then FAT32 and exFAT images through FatFs)
+        run: |
+          build/sitl/bin/sdtest.exe --sd-dir=sdtest-dir
+          build/sitl/bin/sdtest.exe --sd-image=fat32.img --sd-image-mb=300 --sd-format=fat32
+          build/sitl/bin/sdtest.exe --sd-image=exfat.img --sd-image-mb=300 --sd-format=exfat
+          build/sitl/bin/sdtest.exe --sd-image=fat32.img
 
       - name: SITL H.264 stream (software encoder -> RTP -> decoder)
         run: |

@@ -50,6 +50,12 @@ def np_stlib(bld, name, np_libraries, **kw):
         sources += node.ant_glob(['*.cpp', '*.c', 'utility/*.cpp'])
     if 'NP_DroneCAN' in libs and bld.env.DRONECAN_SOURCES:
         sources += [bld.root.find_node(p) for p in bld.env.DRONECAN_SOURCES]
+    if 'NP_Filesystem' in libs:
+        # FatFs (ChaN, BSD-style license): third-party code, built as is
+        if not bld.get_tgen_by_name_safe('fatfs'):
+            fatfs = bld.srcnode.find_dir('libraries/NP_Filesystem/fatfs')
+            bld.stlib(source=fatfs.ant_glob('*.c'), target='fatfs', name='fatfs', cflags=['-w'])
+        kw['use'] = Utils.to_list(kw.get('use', [])) + ['fatfs']
     bld.stlib(source=sources, target=name, **kw)
 
 

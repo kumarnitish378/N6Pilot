@@ -9,3 +9,5 @@ test_images/
 .lock-waf*
 modules/VideoEncoder/
 modules/minih264/
+/sdcard/
+*.img

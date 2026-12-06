@@ -49,6 +49,19 @@ void gpio_set_output(GPIO_TypeDef *port, uint32_t pin, bool high)
     set_field(port->MODER, 3UL << two, two, 1U);
 }
 
+void gpio_set_input(GPIO_TypeDef *port, uint32_t pin, bool pull_up)
+{
+    gpio_clock(port);
+    const uint32_t two = pin * 2U;
+    set_field(port->PUPDR, 3UL << two, two, pull_up ? 1U : 0U);
+    set_field(port->MODER, 3UL << two, two, 0U);
+}
+
+bool gpio_read(GPIO_TypeDef *port, uint32_t pin)
+{
+    return (port->IDR & (1UL << pin)) != 0U;
+}
+
 #if HAL_N6_CONSOLE_ENABLED
 static bool _uart_ready;
 

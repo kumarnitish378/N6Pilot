@@ -20,7 +20,8 @@ void VideoStream::print_help() const
         "VideoStream options:\n"
         "  --camera=udp|testpattern|dcmipp  --codec=jpeg|h264  --quality=1..100  --fps=N\n"
         "  --bitrate=KBIT_S  --gop=N (H.264: target bitrate, frames between IDR frames)\n"
-        "  --stream-to=IP:PORT  --max-frames=N\n");
+        "  --stream-to=IP:PORT  --max-frames=N\n"
+        "  --record=PATH (also write the stream to the SD card, e.g. /video.h264)\n");
 }
 
 static bool parse_ip_port(const char *s, NP_HAL::UDPSocket::Address &a)
@@ -100,9 +101,66 @@ void VideoStream::setup()
                         unsigned(VIDEOSTREAM_WIDTH), unsigned(VIDEOSTREAM_HEIGHT),
                         use_h264 ? "H.264" : "JPEG", use_h264 ? NP_VideoEncoder::backend_name() : jpeg.backend_name(),
                         unsigned(fps), camera.name());
+    opt = hal.util->get_option("record");
+    if (opt == nullptr) {
+        opt = VIDEOSTREAM_RECORD;
+    }
+    if (opt[0] != 0) {
+        start_recording(opt, fps);
+    }
     stats.window_start_ms = NP_HAL::millis();
     next_frame_us = NP_HAL::micros64();
     ready = true;
+}
+
+void VideoStream::start_recording(const char *path, uint32_t fps)
+{
+    NP_Filesystem &fs = NP_Filesystem::get();
+    if (!fs.mount()) {
+        hal.console->printf("record: no SD card (%s)\n", fs.status());
+        return;
+    }
+    // the folder first, if the path has one
+    char dir[NP_Filesystem::MAX_PATH];
+    const char *slash = strrchr(path, '/');
+    if (slash != nullptr && slash != path && size_t(slash - path) < sizeof(dir)) {
+        memcpy(dir, path, size_t(slash - path));
+        dir[slash - path] = 0;
+        fs.mkdir(dir);
+    }
+    record_fd = fs.open(path, NP_Filesystem::FS_WRITE | NP_Filesystem::FS_CREATE | NP_Filesystem::FS_TRUNCATE);
+    if (record_fd < 0) {
+        hal.console->printf("record: cannot create %s\n", path);
+        return;
+    }
+    record_sync_every = 2U * fps;
+    record_bytes = 0;
+    hal.console->printf("recording %s to %s (%s)\n", use_h264 ? "H.264" : "MJPEG", path, fs.status());
+}
+
+void VideoStream::record(const uint8_t *data, size_t len)
+{
+    if (record_fd < 0) {
+        return;
+    }
+    NP_Filesystem &fs = NP_Filesystem::get();
+    if (fs.write(record_fd, data, uint32_t(len)) != int32_t(len) ||
+        (frames % record_sync_every == 0 && !fs.sync(record_fd))) {
+        hal.console->printf("record: write failed (card full or removed?), recording stopped\n");
+        stop_recording();
+        return;
+    }
+    record_bytes += len;
+}
+
+void VideoStream::stop_recording()
+{
+    if (record_fd < 0) {
+        return;
+    }
+    NP_Filesystem::get().close(record_fd);
+    record_fd = -1;
+    hal.console->printf("record: %lu KiB written\n", (unsigned long)(record_bytes / 1024U));
 }
 
 void VideoStream::loop()
@@ -145,8 +203,10 @@ void VideoStream::loop()
         return;
     }
     frames++;
+    record(encoded, bytes);
     update_stats(uint32_t(bytes), t1 - t0);
     if (max_frames != 0 && frames >= max_frames) {
+        stop_recording();
         hal.console->printf("done: %u frames, %u packets\n", unsigned(frames), unsigned(rtp.packets()));
         exit(0);
     }

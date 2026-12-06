@@ -38,3 +38,7 @@
 #ifndef VIDEOSTREAM_STATS_EVERY
 #define VIDEOSTREAM_STATS_EVERY 50
 #endif
+// file on the SD card the stream is also written to (--record=PATH); "" = none
+#ifndef VIDEOSTREAM_RECORD
+#define VIDEOSTREAM_RECORD ""
+#endif

@@ -75,6 +75,8 @@ void irq_attach(IRQn_Type irq, IrqHandler fn, void *arg, uint32_t prio);
 // output pin, push-pull, initial level
 void gpio_set_output(GPIO_TypeDef *port, uint32_t pin, bool high);
 void gpio_write(GPIO_TypeDef *port, uint32_t pin, bool high);
+void gpio_set_input(GPIO_TypeDef *port, uint32_t pin, bool pull_up);
+bool gpio_read(GPIO_TypeDef *port, uint32_t pin);
 
 // ---- rif.cpp: resource isolation (the firmware runs secure, CID 1) ----
 void rif_master_secure(uint32_t master_index);              // bus master: secure, privileged
