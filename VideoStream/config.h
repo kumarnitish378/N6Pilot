@@ -21,6 +21,13 @@
 #ifndef VIDEOSTREAM_JPEG_QUALITY
 #define VIDEOSTREAM_JPEG_QUALITY 70
 #endif
+// H.264 target bitrate (kbit/s) and frames between IDR frames (--bitrate, --gop)
+#ifndef VIDEOSTREAM_H264_KBPS
+#define VIDEOSTREAM_H264_KBPS 2000
+#endif
+#ifndef VIDEOSTREAM_H264_GOP
+#define VIDEOSTREAM_H264_GOP 30
+#endif
 #ifndef VIDEOSTREAM_FPS
 #define VIDEOSTREAM_FPS 15
 #endif

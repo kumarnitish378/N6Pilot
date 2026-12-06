@@ -19,6 +19,7 @@ void VideoStream::print_help() const
     hal.console->printf(
         "VideoStream options:\n"
         "  --camera=udp|testpattern|dcmipp  --codec=jpeg|h264  --quality=1..100  --fps=N\n"
+        "  --bitrate=KBIT_S  --gop=N (H.264: target bitrate, frames between IDR frames)\n"
         "  --stream-to=IP:PORT  --max-frames=N\n");
 }
 
@@ -52,9 +53,22 @@ void VideoStream::setup()
         return;
     }
 
+    opt = hal.util->get_option("fps");
+    const uint32_t fps = constrain_value<uint32_t>(opt ? uint32_t(atoi(opt)) : VIDEOSTREAM_FPS, 1U, 120U);
+    frame_interval_us = 1000000U / fps;
+
     opt = hal.util->get_option("codec");
     use_h264 = opt != nullptr && strcmp(opt, "h264") == 0;
-    if (use_h264 && !h264.init({VIDEOSTREAM_WIDTH, VIDEOSTREAM_HEIGHT, VIDEOSTREAM_FPS, 2000000, 30})) {
+    opt = hal.util->get_option("bitrate");
+    const uint32_t kbps = opt ? uint32_t(atoi(opt)) : VIDEOSTREAM_H264_KBPS;
+    opt = hal.util->get_option("gop");
+    const uint32_t gop = opt ? uint32_t(atoi(opt)) : VIDEOSTREAM_H264_GOP;
+    if (use_h264 && (kbps < 64U || kbps > 50000U || gop > 1000U)) {
+        hal.console->printf("ERROR: --bitrate=64..50000 (kbit/s), --gop=0..1000\n");
+        print_help();
+        exit(1);
+    }
+    if (use_h264 && !h264.init({VIDEOSTREAM_WIDTH, VIDEOSTREAM_HEIGHT, uint8_t(fps), kbps * 1000U, uint16_t(gop)})) {
         hal.console->printf("H.264 encoder not in this build (--enable-venc on the board, --enable-swh264 in SITL), using JPEG\n");
         use_h264 = false;
     }
@@ -63,9 +77,6 @@ void VideoStream::setup()
     }
     opt = hal.util->get_option("quality");
     quality = uint8_t(opt ? atoi(opt) : VIDEOSTREAM_JPEG_QUALITY);
-    opt = hal.util->get_option("fps");
-    const uint32_t fps = opt ? uint32_t(atoi(opt)) : VIDEOSTREAM_FPS;
-    frame_interval_us = 1000000U / MAX<uint32_t>(fps, 1U);
     opt = hal.util->get_option("max-frames");
     max_frames = opt ? uint32_t(atoi(opt)) : 0;
 

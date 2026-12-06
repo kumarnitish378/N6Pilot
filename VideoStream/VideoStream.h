@@ -16,7 +16,7 @@
     python Tools/vision/rtp_viewer.py --port 5600
   H.264 in SITL: ./waf configure --board sitl --enable-swh264, then --codec=h264
   Options: --camera=udp|testpattern|dcmipp  --codec=jpeg|h264  --quality=N
-           --fps=N  --stream-to=IP:PORT  --max-frames=N
+           --fps=N  --bitrate=KBIT_S  --gop=N  --stream-to=IP:PORT  --max-frames=N
  */
 #pragma once
 

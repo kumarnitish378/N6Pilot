@@ -197,7 +197,7 @@ python Tools/vision/rtp_viewer.py --port 5600
 
 It prints an SDP description; save it as `stream.sdp` to play the stream with
 `ffplay -protocol_whitelist file,udp,rtp stream.sdp` or VLC. Options: `--codec=jpeg|h264`,
-`--quality=1..100`, `--fps=N`, `--max-frames=N`. In SITL the JPEG encoder runs in software;
+`--quality=1..100` (JPEG), `--bitrate=KBIT_S` and `--gop=N` (H.264), `--fps=N`, `--max-frames=N`. In SITL the JPEG encoder runs in software;
 on the board the JPEG codec does it.
 
 H.264 in SITL uses minih264, a software encoder (Baseline profile, IDR every 30 frames,
