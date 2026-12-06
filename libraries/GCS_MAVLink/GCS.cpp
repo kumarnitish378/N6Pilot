@@ -170,6 +170,7 @@ void GCS::handle_message(const mavlink_message_t &msg)
         _vehicle.base_mode = hb.base_mode;
         _vehicle.custom_mode = hb.custom_mode;
         _vehicle.armed = (hb.base_mode & MAV_MODE_FLAG_SAFETY_ARMED) != 0;
+        _vehicle.guided = (hb.base_mode & MAV_MODE_FLAG_GUIDED_ENABLED) != 0;
         _vehicle.last_heartbeat_ms = now;
         break;
     }

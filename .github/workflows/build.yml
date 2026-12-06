@@ -33,22 +33,27 @@ jobs:
       - name: SITL build
         run: |
           ./waf configure --board sitl
-          ./waf persondetect
+          ./waf bin
 
       - name: SITL smoke test (test pattern + stub NPU)
         run: >
           build/sitl/bin/persondetect --camera=testpattern --npu=stub
           --display=none --mavlink-to=none --max-frames=30
 
+      - name: SITL smoke test (ObjectFollow)
+        run: >
+          build/sitl/bin/objectfollow --camera=testpattern --npu=stub
+          --display=none --mavlink-to=none --max-frames=30
+
       - name: SITL build with DroneCAN
         run: |
           ./waf configure --board sitl --enable-dronecan
-          ./waf persondetect
+          ./waf bin
 
       - name: N6570-DK build
         run: |
           ./waf configure --board N6570-DK
-          ./waf persondetect
+          ./waf bin
 
       - uses: actions/upload-artifact@v4
         with:
@@ -103,14 +108,19 @@ jobs:
       - name: SITL build
         run: |
           python waf configure --board sitl
-          python waf persondetect
+          python waf bin
 
       - name: SITL smoke test (test pattern + stub NPU)
         run: >
           build/sitl/bin/persondetect.exe --camera=testpattern --npu=stub
           --display=none --mavlink-to=none --max-frames=30
 
+      - name: SITL smoke test (ObjectFollow)
+        run: >
+          build/sitl/bin/objectfollow.exe --camera=testpattern --npu=stub
+          --display=none --mavlink-to=none --max-frames=30
+
       - name: N6570-DK build
         run: |
           python waf configure --board N6570-DK
-          python waf persondetect
+          python waf bin

@@ -71,6 +71,7 @@ public:
         uint8_t base_mode;
         uint32_t custom_mode;       // autopilot-specific flight mode
         bool armed;
+        bool guided;                // accepts guidance (MAV_MODE_FLAG_GUIDED_ENABLED)
         uint32_t last_heartbeat_ms;
         float roll, pitch, yaw;     // rad
         uint32_t attitude_ms;
