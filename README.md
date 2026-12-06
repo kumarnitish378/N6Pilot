@@ -7,25 +7,30 @@ Neural-ART NPU). Write an application once, run it on your PC (SITL), then build
 it for the board.
 
 - **C++17, no vendor HAL**: hardware is reached through `NP_HAL` and CMSIS headers only
-- **waf build**: `./waf configure --board ...`, `./waf persondetect`, `--enable-*/--disable-*`
+- **waf build**: `./waf configure --board ...`, `./waf objectfollow`, `--enable-*/--disable-*`
 - **Ubuntu and Windows**, with the same commands on both
-- **Accelerator first**: zero-copy camera → NPU input in NPU SRAM, asynchronous inference,
-  2D-accelerator (DMA2D) blits overlapping the NPU, int8-domain thresholding in the decoders
+- **Accelerator first**: DCMIPP writes the NPU input straight into NPU SRAM, asynchronous
+  Neural-ART inference, DMA2D blits overlapping the NPU, the JPEG codec and the VENC H.264
+  encoder fed by DMA / bus mastering, GPDMA on the serial ports
 - **FreeRTOS** on the board, host threads in SITL, behind one thread API
-- **MAVLink** and **DroneCAN**, so a board can sit next to a flight controller as a smart camera
+- **MAVLink** (serial and UDP) and **DroneCAN** (FDCAN), so a board can sit next to a flight
+  controller as a smart camera, or guide it (ObjectFollow)
+- **Ethernet** (RGMII, lwIP) and **RTP video** (JPEG, H.264)
 - **GPLv3**
 
-> Status: the SITL build runs the full pipeline with a real ST Model Zoo person
-> detector. The STM32N6570-DK build compiles and links, also with a real network
-> on the Neural-ART NPU. Clocks, NPU RAM, PSRAM, NOR flash, the NPU and the UART
-> console are written but not yet tested on a board; the camera, LCD, Ethernet and
-> CAN drivers are not written yet. See [Status](#status).
+> Status: every application runs in SITL on a PC (detection with a real ST Model Zoo
+> network, tracking and following against a MAVLink peer, RTP video into a viewer).
+> The STM32N6570-DK build compiles and links, also with a real network on the
+> Neural-ART NPU and with the H.264 encoder. All board drivers are written from the
+> reference manual but **none has run on a board yet**. See [Status](#status).
 
 ## Layout
 
 ```
 N6Pilot/
-├── PersonDetect/            application: PersonDetect.cpp, config.h, wscript
+├── PersonDetect/            app: camera → NPU → boxes on the LCD, MAVLink, DroneCAN
+├── ObjectFollow/            app: detect → track → guide a multicopter after one object
+├── VideoStream/             app: camera → JPEG / H.264 → RTP over UDP
 ├── libraries/
 │   ├── NP_HAL/              hardware abstraction: Console, Scheduler, Util, Network, CANIface, GFX2D
 │   ├── NP_HAL_SITL/         HAL for the PC (Windows / Linux)
@@ -33,6 +38,11 @@ N6Pilot/
 │   ├── NP_Camera/           frontend + backends: UDP, TestPattern, DCMIPP
 │   ├── NP_NPU/              frontend + backends: SITL (nn_server.py), Stub, NeuralART
 │   ├── NP_ObjectDetect/     model table, YOLOX / stub decoders, NMS
+│   ├── NP_Tracker/          multi-object tracker (Kalman + IoU), follow controller
+│   ├── NP_JPEG/             JPEG encoder: software and the N6 JPEG codec
+│   ├── NP_VideoEncoder/     H.264 (N6 VENC)
+│   ├── NP_RTP/              RTP: JPEG (RFC 2435), H.264 (RFC 6184), SDP
+│   ├── NP_SerialManager/    which protocol runs on which serial port
 │   ├── NP_Display/          RGB565 framebuffer + backends: UDP, LTDC
 │   ├── NP_FrameLink/        images / tensors over UDP
 │   ├── NP_Common/ NP_Math/  shared macros and math
@@ -43,8 +53,8 @@ N6Pilot/
 │   ├── environment_install/ install-prereqs-ubuntu.sh, install-prereqs-windows.ps1
 │   ├── vision/              PC side of SITL: udp_sender, display_viewer, nn_server, check_model
 │   ├── model/               model workflow: train → test → convert → deploy
-│   └── scripts/             get_assets.py, uploader_n6.py
-├── modules/                 git submodules: waf, CMSIS_6, cmsis-device-n6, FreeRTOS-Kernel, mavlink, pymavlink, DroneCAN/*
+│   └── scripts/             get_assets.py, get_venc.py, uploader_n6.py
+├── modules/                 git submodules: waf, CMSIS_6, cmsis-device-n6, FreeRTOS-Kernel, lwip, mavlink, pymavlink, DroneCAN/*
 ├── waf, waf.bat, wscript
 └── COPYING.txt              GPLv3
 ```
@@ -62,8 +72,10 @@ N6Pilot/
   `loop()` run in the `main` thread. Shared data is guarded with `NP_HAL::Semaphore` and
   `WITH_SEMAPHORE(sem)`; an interrupt handler wakes a thread with `NP_HAL::BinarySemaphore::signal_ISR()`.
   The board runs FreeRTOS, SITL runs host threads, with the same API.
-- Large buffers go into memory regions by attribute: `HAL_NPU_RAM_SECTION` (NPU SRAM) and
-  `HAL_EXT_RAM_SECTION` (PSRAM). Buffers are aligned to `HAL_CACHE_LINE_SIZE`.
+- Large buffers go into memory regions by attribute: `HAL_NPU_RAM_SECTION` (NPU SRAM),
+  `HAL_EXT_RAM_SECTION` (PSRAM), and the non-cacheable `HAL_NOCACHE_SECTION` (SRAM) and
+  `HAL_EXT_NOCACHE_SECTION` (PSRAM) for memory that bus masters own. Buffers are aligned to
+  `HAL_CACHE_LINE_SIZE`.
 
 ## Getting started
 
@@ -85,11 +97,12 @@ No IDE is needed. On Windows, write `python waf` (or `waf.bat`) where these docs
 ```bash
 ./waf list_boards                     # sitl N6570-DK
 ./waf configure --board sitl
-./waf persondetect                    # -> build/sitl/bin/persondetect
+./waf bin                             # all apps -> build/sitl/bin/
+./waf persondetect                    # one app: persondetect, objectfollow, videostream
 
 ./waf configure --board N6570-DK
-./waf persondetect                    # -> build/N6570-DK/bin/persondetect.elf / .bin
-./waf persondetect --upload --upload-port COM5     # ROM bootloader over UART
+./waf objectfollow                    # -> build/N6570-DK/bin/objectfollow.elf / .bin
+./waf objectfollow --upload --upload-port COM5     # ROM bootloader over UART
 ```
 
 Configure options:
@@ -98,7 +111,9 @@ Configure options:
 |---|---|
 | `--debug` | `-O0 -g` |
 | `--define NAME=VALUE` | extra define, e.g. `--define NP_NPU_SITL_PORT=5102` |
-| `--enable-X` / `--disable-X` | features: `camera-udp`, `camera-testpattern`, `camera-dcmipp`, `display-udp`, `display-ltdc`, `npu-sitl`, `npu-stub`, `npu-neuralart`, `mavlink`, `dronecan` (`./waf --help`) |
+| `--enable-X` / `--disable-X` | features: `camera-udp`, `camera-testpattern`, `camera-dcmipp`, `display-udp`, `display-ltdc`, `npu-sitl`, `npu-stub`, `npu-neuralart`, `venc`, `mavlink`, `dronecan` (`./waf --help`) |
+| `--npu-model`, `--npu-runtime` | network and runtime for `--enable-npu-neuralart` |
+| `--venc-path` | H.264 encoder library for `--enable-venc` (default `modules/VideoEncoder`) |
 
 Board defaults live in `libraries/NP_HAL_N6/hwdef/<board>/hwdef.dat`. To add a board, add a folder there.
 Board driver settings (pins, PSRAM mode registers, clock option) have defaults in
@@ -125,8 +140,9 @@ Memory map on the board:
 | AXISRAM2 top | 0x341F8000, 32 KiB | stack |
 | AXISRAM1 | 0x34080000, 512 KiB | data, bss, heap |
 | AXISRAM3..6 | 0x34200000, 1792 KiB | NPU activations (`HAL_NPU_RAM_SECTION` when no network is linked) |
-| PSRAM | 0x90000000, 16 MiB | frame buffers (`HAL_EXT_RAM_SECTION`) |
+| PSRAM | 0x90000000, 16 MiB | frame buffers (`HAL_EXT_RAM_SECTION`), then encoder buffers (`HAL_EXT_NOCACHE_SECTION`, not cached) |
 | PSRAM | 0x91000000, 16 MiB | network buffers |
+| NOR flash | 0x70200000 | network blobs placed by the linker (`.norx`, written to `<app>_nor.hex`) |
 | NOR flash | 0x70380000 | network weights |
 
 If the firmware puts buffers in a RAM that failed to come up, it stops there with a message.
@@ -152,6 +168,56 @@ python Tools/vision/udp_sender.py --source test_images --size 256x256 --fps 5   
 C++ (`NP_ObjectDetect`), so the PC tests the same code that runs on the board. To run without
 a model, use `persondetect --camera=testpattern --npu=stub`. Use `persondetect --help` to list all options.
 
+### ObjectFollow in SITL
+
+ObjectFollow needs no model to try: the stub NPU reports the brightest area of the
+frame, which in the test pattern is the moving white square.
+
+```bash
+build/sitl/bin/objectfollow --camera=testpattern --npu=stub --display=udp --mavlink-to=127.0.0.1:14550
+python Tools/vision/display_viewer.py     # target in red, other tracks in green
+```
+
+It guides the vehicle only while the autopilot's heartbeat is fresh, the vehicle is armed and
+it is in a mode that accepts guidance (`MAV_MODE_FLAG_GUIDED_ENABLED`, e.g. GUIDED / OFFBOARD).
+Then it sends `SET_POSITION_TARGET_LOCAL_NED` in the body frame (forward speed and yaw rate)
+every 50 ms; when the target is lost the command ramps to zero (hover). Arming and the
+mode stay with the pilot. Point it at a SITL autopilot or MAVProxy with `--mavlink-to`; it also
+sends `CAMERA_TRACKING_IMAGE_STATUS` and `NAMED_VALUE_FLOAT` `FOL_ID`, `FOL_VX`, `FOL_YAWR`.
+Options: `--class=N` (follow only this class), `--target-height=0..1` (wanted box height,
+sets the distance). Gains and limits are in `NP_FollowController::Params`.
+
+### VideoStream in SITL
+
+```bash
+build/sitl/bin/videostream --camera=testpattern --stream-to=127.0.0.1:5600
+python Tools/vision/rtp_viewer.py --port 5600
+```
+
+It prints an SDP description; save it as `stream.sdp` to play the stream with
+`ffplay -protocol_whitelist file,udp,rtp stream.sdp` or VLC. Options: `--codec=jpeg|h264`,
+`--quality=1..100`, `--fps=N`, `--max-frames=N`. In SITL the JPEG encoder runs in software;
+on the board the JPEG codec does it. H.264 needs the board's VENC:
+
+```bash
+python Tools/scripts/get_venc.py          # VeriSilicon H1 encoder library from STM32CubeN6 (BSD-3)
+./waf configure --board N6570-DK --enable-venc
+./waf videostream
+```
+
+### Links
+
+| Link | SITL | Board |
+|---|---|---|
+| Console | stdout | USART1, ST-LINK virtual COM port, 115200 |
+| SERIAL1 (MAVLink by default) | TCP 5762 | USART2, Arduino D0/D1, GPDMA |
+| UDP (MAVLink, video, frames) | host sockets | ETH1 RGMII + RTL8211F PHY, lwIP, DHCP (static fallback in `board_config.h`) |
+| CAN (DroneCAN) | UDP multicast bus, `--can-bus=N` | FDCAN1, 1 Mbit/s (a CAN transceiver is needed) |
+
+Serial ports take a protocol and a baud rate: `--define NP_SERIAL1_PROTOCOL=NP_SERIALMANAGER_PROTOCOL_MAVLINK`
+and `--define NP_SERIAL1_BAUD=921600` at configure time, or `--serial1-protocol=mavlink` and
+`--serial1-baud=N` in SITL.
+
 ## The pipeline, and how it uses the hardware
 
 ```
@@ -163,6 +229,17 @@ camera ──(DCMIPP pipe 2: scale + RGB888)──► NPU input (NPU SRAM, cache
                                                  │
                      boxes on LCD · MAVLink · DroneCAN · UDP reply
 ```
+
+| Block | Used for | Driver |
+|---|---|---|
+| Neural-ART NPU | inference, asynchronous, interrupt on completion | `NP_HAL_N6/npu_hw.cpp`, `NP_NPU` |
+| DCMIPP + CSI-2 | IMX335 RAW10 → ISP → pipe 1 (display, RGB565, triple buffered) and pipe 2 (NN input, RGB888) | `camera.cpp` |
+| DMA2D | frame → framebuffer blits, pixel-format conversion, fills | `GFX2D_DMA2D.cpp` |
+| LTDC | 800x480 RGB565 LCD, double buffered | `lcd.cpp` |
+| JPEG codec | baseline JPEG, GPDMA in and out | `jpeg_hw.cpp`, `NP_JPEG` |
+| VENC | H.264 through the VeriSilicon H1 library | `venc.cpp`, `NP_VideoEncoder` |
+| GPDMA | JPEG FIFOs, USART2 TX/RX | `dma.cpp` |
+| ETH1 | Ethernet with its own DMA | `eth.cpp`, `Network.cpp` |
 
 ## Models: train → test → deploy
 
@@ -196,26 +273,31 @@ ST Edge AI install: `$STEDGEAI_CORE_DIR/Middlewares/ST/AI`, or `--npu-runtime=<d
   In SITL it sends to `--mavlink-to=ip:port` (default 127.0.0.1:14550). The headers are generated
   at configure time from `modules/mavlink` (common dialect) with `modules/pymavlink`.
 - **DroneCAN** (`--enable-dronecan`): the board broadcasts NodeStatus, answers GetNodeInfo
-  as `org.n6pilot.persondetect`, and sends `debug.KeyValue` messages. It needs a CAN driver
-  (STM32N6 FDCAN, TODO).
+  as `org.n6pilot.<app>`, and sends `debug.KeyValue` messages, over FDCAN1 on the board
+  and a UDP multicast bus in SITL.
 
 ## Status
 
+Nothing below has run on a board yet: the board column says what is written and builds.
+When a board arrives, each driver is to be brought up one by one.
+
 | Area | SITL | STM32N6570-DK |
 |---|---|---|
-| Build system, startup, caches, timing | done | done (compiles; boot untested) |
-| Threads, semaphores | host threads | FreeRTOS 11 (Cortex-M55 port, static memory; untested) |
-| Clocks (PLL1, CPU 600 MHz, 800 MHz option) | – | written, untested |
-| NPU RAM (AXISRAM3..6) power-up | – | written, untested |
-| PSRAM (XSPI1, memory-mapped, self-test) | – | written, untested |
-| NOR flash (XSPI2, octal DTR, memory-mapped) | – | written, untested |
-| Console | stdout | USART1 on the ST-LINK COM port, 115200 (written, untested) |
-| Camera | UDP, test pattern | test pattern; DCMIPP TODO |
-| NPU | real model via nn_server.py | Neural-ART backend, async; the waiting thread sleeps until the NPU interrupt (untested) |
-| Display | UDP viewer | LTDC TODO; DMA2D TODO (software blit now) |
-| MAVLink | UDP | UART TODO |
-| DroneCAN | compiles | FDCAN TODO |
-| Upload | – | ROM bootloader over UART; weights over ST-LINK (`uploader_n6.py`, unverified) |
+| Build, startup, caches, MPU, timing | done | written |
+| Threads, semaphores | host threads | FreeRTOS 11, Cortex-M55 port, static memory |
+| Clocks (PLL1, CPU 600 MHz, 800 MHz option) | – | written |
+| NPU RAM, PSRAM (XSPI1), NOR flash (XSPI2) | – | written, memory-mapped |
+| Console, serial ports | stdout, TCP | USART1; USART2 with GPDMA |
+| Camera | UDP, test pattern | IMX335 over CSI-2 + DCMIPP, auto exposure; test pattern |
+| NPU | real model via nn_server.py, stub | Neural-ART, async + interrupt; stub |
+| Display | UDP viewer | LTDC + DMA2D |
+| JPEG | software encoder | JPEG codec + GPDMA |
+| H.264 | – | VENC (`--enable-venc`) |
+| Ethernet | host sockets | ETH1 RGMII + lwIP |
+| MAVLink | UDP, TCP serial | USART2, UDP |
+| DroneCAN | UDP multicast bus | FDCAN1 |
+| Tracking, following | done | builds |
+| Upload | – | ROM bootloader over UART; NOR images over ST-LINK (`uploader_n6.py`) |
 
 ## License
 
@@ -224,3 +306,8 @@ ST Neural-ART runtime and code generated by ST Edge AI Core come under ST's lice
 (SLA0044), so they are not in this repository and are taken from your own ST install at
 build time. Check that license's compatibility with GPLv3 before you distribute binaries
 that link them.
+
+The H.264 encoder library (VeriSilicon, distributed in STM32CubeN6) is dual-licensed
+GPL-2.0 / BSD-3-Clause; N6Pilot uses it under BSD-3-Clause and fetches it with
+`Tools/scripts/get_venc.py`. The IMX335 register table in `NP_HAL_N6/imx335_regs.h` comes from
+ST's BSD-3-Clause camera component and keeps its notice.

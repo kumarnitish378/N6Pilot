@@ -14,8 +14,10 @@ define HAL_BOARD_NAME "N6570-DK"
 #   define HAL_N6_CPU_OVERDRIVE 1
 #   define HAL_N6_PSRAM_MR0 0x30
 
-# Default features until the peripheral drivers exist (see NP_HAL_N6.h):
-# built-in test pattern camera, stub NPU, no display.
+# Default features: the IMX335 camera (DCMIPP) and the LCD (LTDC) are on by
+# default in their libraries. The stub NPU is the default until a network is
+# linked (--enable-npu-neuralart). Without a camera module, configure with
+# --disable-camera-dcmipp to use the built-in test pattern.
 # MAVLink runs on SERIAL1 (USART2, Arduino D0/D1) to the flight controller.
 define NP_CAMERA_TESTPATTERN_ENABLED 1
 define NP_NPU_STUB_ENABLED 1
